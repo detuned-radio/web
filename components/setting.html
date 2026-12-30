@@ -175,8 +175,10 @@
         rulesText.replaceChildren();
         constraints.replaceChildren();
         for (const rule of rules) {
+          const text = RULES_DB[rule.type].wording;
+          if (!text) continue;
           const wording = document.createElement("p");
-          wording.textContent = RULES_DB[rule.type].wording;
+          wording.textContent = text;
           rulesText.appendChild(wording);
         }
 
@@ -193,7 +195,7 @@
           constraints.appendChild(label);
         }
 
-        for (const kind of ["user defined", "global"]) {
+        for (const kind of ["global", "user defined"]) {
           const heading = document.createElement("p");
           heading.textContent = kind;
           constraints.appendChild(heading);

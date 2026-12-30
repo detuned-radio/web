@@ -29,7 +29,9 @@ function applyRules(board, rules) {
     snapshot = board.slice();
     for (const rule of rules) {
       const entry = RULES_DB[rule.type];
-      if (!entry || !entry.solve || !entry.solve(board)) return false;
+      if (!entry) return false;
+      // A placeholder with no solve() is listed but not defined yet.
+      if (entry.solve && !entry.solve(board)) return false;
     }
   } while (snapshot.some((value, i) => value !== board[i]));
   return true;

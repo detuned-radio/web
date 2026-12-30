@@ -115,7 +115,7 @@ const RULES_DB = {
     },
   },
   diagonal: {
-    kind: "user defined",
+    kind: "global",
     wording:
       "Each marked diagonal must also contain each number from 1-9 exactly once.",
     solve(board) {
@@ -239,6 +239,10 @@ const RULES_DB = {
       }
       return true;
     },
+  },
+  // Placeholder only. Killer is listed under user defined and is not defined yet.
+  killer: {
+    kind: "user defined",
   },
 };
 
