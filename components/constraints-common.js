@@ -241,6 +241,94 @@ function extraRegionsReady(regions, size) {
   return regionHouses(regions).length > 0 && drawnRegionsReady(regions, size);
 }
 
+// Smallest and largest sums for a cage of this length, using digits 1-size once.
+function cageSumRange(length, size) {
+  let min = 0;
+  let max = 0;
+  for (let i = 0; i < length; i++) {
+    min += i + 1;
+    max += size - i;
+  }
+  return { min, max };
+}
+
+// The cage cell that is topmost, then leftmost.
+function cageLabelCell(cells, size) {
+  let best = cells[0];
+  for (const i of cells) {
+    const row = Math.floor(i / size);
+    const col = i % size;
+    const bestRow = Math.floor(best / size);
+    const bestCol = best % size;
+    if (row < bestRow || (row === bestRow && col < bestCol)) best = i;
+  }
+  return best;
+}
+
+// Cages may be any length from 1 to size. Each must be edge-connected, and at
+// least one cage must be drawn. Totals are not required yet.
+function cagesDrawn(regions, size) {
+  if (!regions || regions.length !== size * size) return false;
+  const houses = regionHouses(regions);
+  return houses.length > 0 && houses.every((house) =>
+    house.length >= 1 && house.length <= size && regionConnected(house, size));
+}
+
+// Drawn cages, each with a total that its length can make.
+function cagesReady(regions, totals, size) {
+  if (!cagesDrawn(regions, size) || !totals) return false;
+  return regionHouses(regions).every((house) => {
+    const range = cageSumRange(house.length, size);
+    const total = totals[regions[house[0]]];
+    return total >= range.min && total <= range.max;
+  });
+}
+
+// Drop digits that cannot take part in a placement of this cage that sums to total.
+function propagateCageSum(board, house, total, size) {
+  const empty = [];
+  const used = new Set();
+  let sum = 0;
+  for (const i of house) {
+    if (board[i] === 0) return false;
+    const digit = onlyDigit(board[i], size);
+    if (!digit) {
+      empty.push(i);
+      continue;
+    }
+    if (used.has(digit)) return false;
+    used.add(digit);
+    sum += digit;
+  }
+  const remaining = total - sum;
+  if (!empty.length) return remaining === 0;
+  const allowed = empty.map(() => 0);
+  function walk(index, left, usedMask) {
+    if (index === empty.length) return left === 0;
+    let any = false;
+    const cell = empty[index];
+    for (let d = 1; d <= size; d++) {
+      if (usedMask & bit(d)) continue;
+      if (!(board[cell] & bit(d))) continue;
+      if (d > left) continue;
+      if (!walk(index + 1, left - d, usedMask | bit(d))) continue;
+      allowed[index] |= bit(d);
+      any = true;
+    }
+    return any;
+  }
+  let startMask = 0;
+  for (const digit of used) startMask |= bit(digit);
+  if (!walk(0, remaining, startMask)) return false;
+  for (let k = 0; k < empty.length; k++) {
+    for (let d = 1; d <= size; d++) {
+      if (!(board[empty[k]] & bit(d)) || (allowed[k] & bit(d))) continue;
+      if (dropDigit(board, empty[k], d, size) < 0) return false;
+    }
+  }
+  return true;
+}
+
 // Digits that cannot sit on a related cell: the same digit, or a consecutive one.
 function bannedDigits(digit, size, relation) {
   if (relation === "different") return [digit];
@@ -294,6 +382,11 @@ if (typeof module !== "undefined") {
     drawnRegionsReady,
     regionsComplete,
     extraRegionsReady,
+    cageSumRange,
+    cageLabelCell,
+    cagesDrawn,
+    cagesReady,
+    propagateCageSum,
     bannedDigits,
     propagateRelated,
   };

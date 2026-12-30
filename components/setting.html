@@ -62,8 +62,10 @@
         margin-right: 0.6em;
       }
       #region-tools button,
-      #extra-region-tools button { margin-top: 0.45em; }
-      #extra-region-tools { margin: 0.45em 0 0; }
+      #extra-tools button,
+      #killer-tools button { margin-top: 0.45em; }
+      #extra-tools,
+      #killer-tools { margin: 0.45em 0 0; }
       .cells {
         position: absolute;
         display: grid;
@@ -185,12 +187,14 @@
           givens: givens.slice(),
           rules: drawing
             ? rules.filter((rule) => rule.type === "classic" || rule.type === "irregular" ||
-              (regionEditor.drawingExtra() && rule.type === "extra region"))
+              (regionEditor.drawingExtra() && rule.type === "extra region") ||
+              (regionEditor.drawingKiller() && rule.type === "killer"))
             : rules.slice(),
           region: region,
           regions: regionEditor.regions(),
-          regionNumbers: drawing && !regionEditor.drawingExtra(),
+          regionNumbers: drawing && !regionEditor.drawingExtra() && !regionEditor.drawingKiller(),
           extraNumbers: regionEditor.drawingExtra(),
+          killerNumbers: regionEditor.drawingKiller(),
         };
       }
 
@@ -213,6 +217,8 @@
         if (gridSize < 6 || gridSize > 9) return false;
         const extra = rules.find((rule) => rule.type === "extra region");
         if (extra && !extraRegionsReady(extra.regions, gridSize)) return false;
+        const killer = rules.find((rule) => rule.type === "killer");
+        if (killer && !cagesReady(killer.regions, killer.totals, gridSize)) return false;
         if (region === "classic") return true;
         return region === "irregular" && regionsComplete(regionEditor.regions(), gridSize);
       }
@@ -225,9 +231,19 @@
           if (rule.type === "classic" || rule.type === "irregular") return false;
           const entry = RULES_DB[rule.type];
           return !entry || !entry.size || entry.size === gridSize;
-        }).map((rule) => rule.type === "extra region"
-          ? { type: "extra region", regions: regionEditor.extraRegions() }
-          : rule);
+        }).map((rule) => {
+          if (rule.type === "extra region") {
+            return { type: "extra region", regions: regionEditor.extraRegions() };
+          }
+          if (rule.type === "killer") {
+            return {
+              type: "killer",
+              regions: regionEditor.killerRegions(),
+              totals: regionEditor.killerTotals(),
+            };
+          }
+          return rule;
+        });
         const current = region === "irregular"
           ? { type: "irregular", regions: regionEditor.regions() }
           : { type: region };
@@ -240,9 +256,10 @@
         return { cols: cols, rows: Math.ceil(size / cols) };
       }
 
-      function ruleText(entry, size) {
-        if (!entry || !entry.wording) return "";
-        return typeof entry.wording === "function" ? entry.wording(size) : entry.wording;
+      function ruleLines(entry, size) {
+        if (!entry || !entry.wording) return [];
+        const text = typeof entry.wording === "function" ? entry.wording(size) : entry.wording;
+        return Array.isArray(text) ? text : [text];
       }
 
       function addBullet(list, text) {
@@ -254,9 +271,11 @@
       function showRules() {
         const rulesText = document.getElementById("rules");
         const constraints = document.getElementById("constraints");
-        const extraTools = document.getElementById("extra-region-tools");
-        // Keep the extra-region tools alive while the constraint list is rebuilt.
+        const extraTools = document.getElementById("extra-tools");
+        const killerTools = document.getElementById("killer-tools");
+        // Keep the user-defined tools alive while the constraint list is rebuilt.
         constraints.before(extraTools);
+        constraints.before(killerTools);
         rulesText.replaceChildren();
         constraints.replaceChildren();
 
@@ -272,8 +291,7 @@
             if (regionEditor.drawing()) continue;
             const entry = RULES_DB[rule.type];
             if (!entry || entry.kind !== kind) continue;
-            const text = ruleText(entry, gridSize);
-            if (text) addBullet(bullets, text);
+            for (const text of ruleLines(entry, gridSize)) addBullet(bullets, text);
           }
         }
         rulesText.appendChild(bullets);
@@ -282,10 +300,10 @@
           if (regionEditor.drawing()) continue;
           const entry = RULES_DB[rule.type];
           if (!entry || entry.kind !== "user defined") continue;
-          const text = ruleText(entry, gridSize);
-          if (!text) continue;
+          const lines = ruleLines(entry, gridSize);
+          if (!lines.length) continue;
           const extra = document.createElement("ul");
-          addBullet(extra, text);
+          for (const text of lines) addBullet(extra, text);
           rulesText.appendChild(extra);
         }
 
@@ -307,16 +325,18 @@
           label.append(box, " " + type);
           constraints.appendChild(label);
           if (type === "extra region") constraints.appendChild(extraTools);
+          if (type === "killer") constraints.appendChild(killerTools);
         }
 
-        constraints.hidden = regionEditor.drawing() && !regionEditor.drawingExtra();
-        if (regionEditor.drawing() && !regionEditor.drawingExtra()) return;
-        if (regionEditor.drawingExtra()) {
+        const drawingUser = regionEditor.drawingExtra() || regionEditor.drawingKiller();
+        constraints.hidden = regionEditor.drawing() && !drawingUser;
+        if (regionEditor.drawing() && !drawingUser) return;
+        if (drawingUser) {
           const heading = document.createElement("p");
           heading.className = "heading";
           heading.textContent = "User defined";
           constraints.appendChild(heading);
-          addConstraint("extra region");
+          addConstraint(regionEditor.drawingKiller() ? "killer" : "extra region");
           return;
         }
 
@@ -413,6 +433,9 @@
             !extraRegionsReady(regionEditor.extraRegions(), gridSize)) {
           lead = "Each extra region needs exactly " + gridSize +
             " cells before analysis can run.";
+        } else if (analysing && rules.some((rule) => rule.type === "killer") &&
+            !cagesReady(regionEditor.killerRegions(), regionEditor.killerTotals(), gridSize)) {
+          lead = "Each cage needs a total before analysis can run.";
         } else if (analysing && !analysisSupported()) {
           lead = "Solution analysis is only available for 9 by 9 Classic.";
         } else if (analysis) {
@@ -523,6 +546,7 @@
 
       function select(i) {
         selected = Math.max(0, Math.min(givens.length - 1, i));
+        totalDigits = "";
         cells[selected].focus();
         render();
       }
@@ -550,6 +574,51 @@
         givens[selected] = n;
         maybeAnalyse();
         render();
+      }
+
+      // After Killer cages are confirmed, the top-left cell of a cage takes its
+      // total. Digits build that total. A total is kept only when the cage can
+      // make it. Backspace clears the total.
+      let totalDigits = "";
+      function killerLabelCage(cell) {
+        if (regionEditor.drawing() || !rules.some((rule) => rule.type === "killer")) return -1;
+        const regions = regionEditor.killerRegions();
+        const id = regions[cell];
+        if (id < 0) return -1;
+        const house = regionHouses(regions).find((cells) => regions[cells[0]] === id);
+        return house && cageLabelCell(house, gridSize) === cell ? id : -1;
+      }
+
+      function typeTotal(digit) {
+        const id = killerLabelCage(selected);
+        if (id < 0) return false;
+        const totals = regionEditor.killerTotals();
+        if (totals[id] && !totalDigits) return false;
+        const regions = regionEditor.killerRegions();
+        const house = regionHouses(regions).find((cells) => regions[cells[0]] === id);
+        const range = cageSumRange(house.length, gridSize);
+        const next = totalDigits + String(digit);
+        const value = Number(next);
+        if (next.length > 2 || value > range.max) totalDigits = String(digit);
+        else totalDigits = next;
+        const total = Number(totalDigits);
+        const kept = total >= range.min && total <= range.max ? total : 0;
+        regionEditor.setKillerTotal(id, kept);
+        // A finished total leaves the next digit free to place a given.
+        if (kept && (totalDigits.length === 2 || total * 10 > range.max)) totalDigits = "";
+        syncRegionRule();
+        refresh(false);
+        return true;
+      }
+
+      function clearTotal() {
+        const id = killerLabelCage(selected);
+        if (id < 0 || givens[selected]) return false;
+        totalDigits = "";
+        regionEditor.setKillerTotal(id, 0);
+        syncRegionRule();
+        refresh(false);
+        return true;
       }
 
       function buildCells() {
@@ -619,6 +688,7 @@
           size: () => gridSize,
           irregular: () => region === "irregular",
           extra: () => rules.some((rule) => rule.type === "extra region"),
+          killer: () => rules.some((rule) => rule.type === "killer"),
           onPaint: () => {
             syncRegionRule();
             refresh(false);
@@ -633,8 +703,9 @@
             showRules();
             render();
           },
-          onRemove: () => {
-            rules = rules.filter((rule) => rule.type !== "extra region");
+          onRemove: (name) => {
+            const type = name === "killer" ? "killer" : "extra region";
+            rules = rules.filter((rule) => rule.type !== type);
             regionEditor.show();
             syncRegionRule();
             refresh(true);
@@ -644,11 +715,14 @@
         regionEditor.show();
 
         document.addEventListener("keydown", (event) => {
-          if (event.key >= "1" && event.key <= String(gridSize)) {
+          if (event.key >= "1" && event.key <= "9" && typeTotal(Number(event.key))) {
+            event.preventDefault();
+          } else if (event.key >= "1" && event.key <= String(gridSize)) {
+            totalDigits = "";
             place(Number(event.key));
             event.preventDefault();
           } else if (event.key === "Backspace" || event.key === "Delete" || event.key === "0") {
-            place(0);
+            if (!clearTotal()) place(0);
             event.preventDefault();
           } else if (event.key === "ArrowLeft") {
             select(selected - 1);
@@ -751,9 +825,13 @@
             </p>
           </div>
           <div id="constraints"></div>
-          <p id="extra-region-tools" hidden>
+          <p id="extra-tools" hidden>
             <button type="button" id="edit-extra-regions" hidden>Edit regions</button>
             <button type="button" id="remove-extra-regions" hidden>Remove regions</button>
+          </p>
+          <p id="killer-tools" hidden>
+            <button type="button" id="edit-killer-cages" hidden>Edit cages</button>
+            <button type="button" id="remove-killer-cages" hidden>Remove cages</button>
           </p>
         </div>
       </div>

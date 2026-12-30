@@ -25,6 +25,15 @@ function markedRegionGroup() {
   });
 }
 
+// The same inset outline, with no shade. Killer cages use this.
+function markedOutlineGroup() {
+  return svgEl("g", {
+    fill: "none",
+    stroke: "#000",
+    "stroke-width": MINOR * 2,
+  });
+}
+
 // Shade and outline any set of cells. The outline is inset by a twelfth of a
 // cell, including the inner corners of a cross or a bent region.
 function markedRegionShape(group, cells, size) {
@@ -156,12 +165,12 @@ function regionNumberGroup() {
   });
 }
 
-function regionNumber(index, size, id) {
+function regionNumber(index, size, text) {
   const label = svgEl("text", {
     x: PAD + (index % size) * CELL + 3,
     y: PAD + Math.floor(index / size) * CELL + 13,
   });
-  label.textContent = String(id + 1);
+  label.textContent = String(text);
   return label;
 }
 
@@ -176,7 +185,7 @@ function drawRegionDraft(regions, size, showNumbers, shadeComplete) {
     if (regions[i] < 0) continue;
     if (!regionReady(regions[i], readiness, size)) shade.appendChild(cellRect(i, size));
     else if (shadeComplete) complete.appendChild(cellRect(i, size));
-    if (showNumbers) marks.appendChild(regionNumber(i, size, regions[i]));
+    if (showNumbers) marks.appendChild(regionNumber(i, size, regions[i] + 1));
   }
   return [shade, complete, marks];
 }

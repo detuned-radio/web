@@ -1,5 +1,5 @@
-// Region drawing for Irregular and for extra regions. This mode owns the region
-// maps, the drag, Confirm, and Edit. While it is open, the page leaves other
+// Region drawing for Irregular, extra regions, and Killer cages. This mode owns
+// the maps, the drag, Confirm, and Edit. While it is open, the page leaves other
 // constraints and analysis alone. emptyRegions comes from constraints-common.js,
 // so this file loads after that file.
 
@@ -10,16 +10,20 @@ function createRegionEditor(api) {
       active: 0,
       confirmed: false,
       auto: -1,
+      totals: {},
     };
   }
 
-  const irregular = { 9: fresh(9) };
-  const extra = { 9: fresh(9) };
+  const maps = {
+    irregular: { 9: fresh(9) },
+    extra: { 9: fresh(9) },
+    killer: { 9: fresh(9) },
+  };
   let kind = null;
   let drawingRegions = false;
 
   function store(name, size) {
-    const boards = name === "extra" ? extra : irregular;
+    const boards = maps[name];
     if (!boards[size]) boards[size] = fresh(size);
     return boards[size];
   }
@@ -34,38 +38,41 @@ function createRegionEditor(api) {
 
   // Continue the region being drawn while it is not the right size.
   // Once it is, an empty drag starts the next unused region.
+  // A Killer cage has no fixed length, so an empty drag starts a new cage.
+  // Drag from a cage to add cells to it.
   function openRegion(board) {
+    if (kind === "killer") return nextRegionId(board.regions);
     const size = api.size();
     if (regionCount(board.regions, board.active) !== size) return board.active;
     return nextRegionId(board.regions);
   }
 
   function ready(board) {
+    if (kind === "killer") return cagesDrawn(board.regions, api.size());
     if (kind === "extra") return extraRegionsReady(board.regions, api.size());
     return regionsComplete(board.regions, api.size());
   }
 
+  function userTools(name) {
+    return document.getElementById(name + "-tools");
+  }
+
   function showTools() {
     const board = current();
-    const extraDrawing = drawingRegions && kind === "extra";
+    const userDrawing = drawingRegions && kind !== "irregular";
     const regionTools = document.getElementById("region-tools");
-    const extraTools = document.getElementById("extra-region-tools");
     const hint = document.getElementById("region-hint");
     const br = document.getElementById("region-break");
     const confirm = document.getElementById("confirm-regions");
-    // Extra-region drawing uses the same hint and Confirm button, placed under
-    // the extra region checkbox rather than under Regions.
-    if (extraDrawing) {
-      extraTools.prepend(confirm);
-      extraTools.prepend(br);
-      extraTools.prepend(hint);
-    } else {
-      regionTools.prepend(confirm);
-      regionTools.prepend(br);
-      regionTools.prepend(hint);
-    }
-    regionTools.hidden = !api.irregular() || extraDrawing;
-    extraTools.hidden = !api.extra() || (drawingRegions && kind === "irregular");
+    // Extra-region and Killer drawing use the same hint and Confirm button,
+    // placed under that checkbox rather than under Regions.
+    const tools = userDrawing ? userTools(kind) : regionTools;
+    tools.prepend(confirm);
+    tools.prepend(br);
+    tools.prepend(hint);
+    regionTools.hidden = !api.irregular() || userDrawing;
+    userTools("extra").hidden = !api.extra() || (drawingRegions && kind !== "extra");
+    userTools("killer").hidden = !api.killer() || (drawingRegions && kind !== "killer");
     hint.hidden = !drawingRegions;
     br.hidden = !drawingRegions;
     confirm.hidden = !drawingRegions;
@@ -73,6 +80,8 @@ function createRegionEditor(api) {
     document.getElementById("edit-regions").hidden = !(api.irregular() && !drawingRegions);
     document.getElementById("edit-extra-regions").hidden = !(api.extra() && !drawingRegions);
     document.getElementById("remove-extra-regions").hidden = !(api.extra() && !drawingRegions);
+    document.getElementById("edit-killer-cages").hidden = !(api.killer() && !drawingRegions);
+    document.getElementById("remove-killer-cages").hidden = !(api.killer() && !drawingRegions);
     document.getElementById("analyse").closest("p").hidden = drawingRegions;
   }
 
@@ -160,23 +169,33 @@ function createRegionEditor(api) {
     api.onEdit();
   }
 
-  // Clear the extra regions for this size. The page then drops the constraint.
-  function removeExtra() {
-    extra[api.size()] = fresh(api.size());
+  // Clear a user-defined map for this size. The page then drops the constraint.
+  function remove(name) {
+    maps[name][api.size()] = fresh(api.size());
     show();
-    api.onRemove();
+    api.onRemove(name);
+  }
+
+  function setTotal(id, total) {
+    const board = store("killer", api.size());
+    if (total) board.totals[id] = total;
+    else delete board.totals[id];
   }
 
   // Choose the map being drawn. Unconfirmed irregular regions come first, then
-  // unconfirmed extra regions. A confirmed map stays available to edit.
+  // unconfirmed extra regions, then unconfirmed Killer cages. A confirmed map
+  // stays available to edit.
   function show() {
     const size = api.size();
     store("irregular", size);
     store("extra", size);
+    store("killer", size);
     if (api.irregular() && !store("irregular", size).confirmed) kind = "irregular";
     else if (api.extra() && !store("extra", size).confirmed) kind = "extra";
+    else if (api.killer() && !store("killer", size).confirmed) kind = "killer";
     else if (api.irregular()) kind = "irregular";
     else if (api.extra()) kind = "extra";
+    else if (api.killer()) kind = "killer";
     else kind = null;
     drawingRegions = kind !== null && !store(kind, size).confirmed;
     showTools();
@@ -271,14 +290,20 @@ function createRegionEditor(api) {
     document.getElementById("confirm-regions").addEventListener("click", confirm);
     document.getElementById("edit-regions").addEventListener("click", () => edit("irregular"));
     document.getElementById("edit-extra-regions").addEventListener("click", () => edit("extra"));
-    document.getElementById("remove-extra-regions").addEventListener("click", removeExtra);
+    document.getElementById("remove-extra-regions").addEventListener("click", () => remove("extra"));
+    document.getElementById("edit-killer-cages").addEventListener("click", () => edit("killer"));
+    document.getElementById("remove-killer-cages").addEventListener("click", () => remove("killer"));
   }
 
   return {
     regions: () => store("irregular", api.size()).regions.slice(),
     extraRegions: () => store("extra", api.size()).regions.slice(),
+    killerRegions: () => store("killer", api.size()).regions.slice(),
+    killerTotals: () => ({ ...store("killer", api.size()).totals }),
+    setKillerTotal: setTotal,
     drawing: () => drawingRegions,
     drawingExtra: () => drawingRegions && kind === "extra",
+    drawingKiller: () => drawingRegions && kind === "killer",
     show: show,
     bind: bind,
   };

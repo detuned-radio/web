@@ -240,9 +240,51 @@ const RULES_DB = {
       svg.getElementById("cells").after(g);
     },
   },
-  // Placeholder only. Killer is listed under user defined and is not defined yet.
   killer: {
     kind: "user defined",
+    wording: [
+      "Numbers in each marked cage must sum to the total in its top-left.",
+      "Numbers must not repeat in marked cages.",
+    ],
+    solve(board, rule) {
+      const size = Math.sqrt(board.length);
+      const regions = rule && rule.regions ? rule.regions : [];
+      const totals = rule && rule.totals ? rule.totals : {};
+      const houses = regionHouses(regions);
+      if (!houses.length) return true;
+      if (!propagateNoRepeat(board, houses, size)) return false;
+      for (const house of houses) {
+        const total = totals[regions[house[0]]];
+        if (!total) continue;
+        if (!propagateCageSum(board, house, total, size)) return false;
+      }
+      return propagateNoRepeat(board, houses, size);
+    },
+    // While drawing, outline each cage and show its number. After confirm,
+    // keep the outline and put each total in the cage's top-left cell.
+    draw(svg, puzzle, rule) {
+      const regions = rule && rule.regions ? rule.regions : [];
+      const totals = rule && rule.totals ? rule.totals : {};
+      const size = puzzle.size;
+      const houses = regionHouses(regions);
+      if (!houses.length) return;
+      const g = markedOutlineGroup();
+      for (const house of houses) markedRegionShape(g, house, size);
+      const marks = regionNumberGroup();
+      if (puzzle.killerNumbers) {
+        for (let i = 0; i < regions.length; i++) {
+          if (regions[i] < 0) continue;
+          marks.appendChild(regionNumber(i, size, regions[i] + 1));
+        }
+      } else {
+        for (const house of houses) {
+          const total = totals[regions[house[0]]];
+          if (!total) continue;
+          marks.appendChild(regionNumber(cageLabelCell(house, size), size, total));
+        }
+      }
+      svg.getElementById("cells").after(g, marks);
+    },
   },
 };
 
