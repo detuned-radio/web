@@ -66,7 +66,8 @@
       #killer-tools button { margin-top: 0.45em; }
       #extra-tools,
       #killer-tools { margin: 0.45em 0 0; }
-      #killer-hint { display: block; margin-top: 0.45em; }
+      #killer-hint { margin-top: 0.45em; }
+      #killer-hint:not([hidden]) { display: block; }
       .cells {
         position: absolute;
         display: grid;
@@ -740,6 +741,7 @@
         const anchor = shades.length ? shades[shades.length - 1] : svg.getElementById("cells");
         anchor.after(highlight);
         overlay.parentNode.insertBefore(svg, overlay);
+        placeCageTotals(svg);
       }
 
       function alignOverlay() {

@@ -270,20 +270,22 @@ const RULES_DB = {
       if (!houses.length) return;
       const g = markedOutlineGroup();
       for (const house of houses) markedRegionShape(g, house, size);
-      const marks = regionNumberGroup();
       if (puzzle.killerNumbers) {
+        const marks = regionNumberGroup();
         for (let i = 0; i < regions.length; i++) {
           if (regions[i] < 0) continue;
           marks.appendChild(regionNumber(i, size, regions[i] + 1));
         }
+        svg.getElementById("cells").after(g, marks);
       } else {
+        const marks = cageTotalGroup();
         for (const house of houses) {
           const total = totals[regions[house[0]]];
           if (total === undefined || total === "") continue;
           marks.appendChild(cageTotal(cageLabelCell(house, size), size, total));
         }
+        svg.getElementById("cells").after(g, marks);
       }
-      svg.getElementById("cells").after(g, marks);
     },
   },
 };

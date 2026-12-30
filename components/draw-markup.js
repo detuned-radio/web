@@ -165,6 +165,16 @@ function regionNumberGroup() {
   });
 }
 
+// Cage totals use the same black as the givens.
+function cageTotalGroup() {
+  return svgEl("g", {
+    class: "cage-totals",
+    fill: "#000",
+    stroke: "none",
+    "font-family": "\"Helvetica Neue\", Helvetica, Arial, sans-serif",
+  });
+}
+
 function regionNumber(index, size, text) {
   const label = svgEl("text", {
     x: PAD + (index % size) * CELL + 3,
@@ -174,18 +184,32 @@ function regionNumber(index, size, text) {
   return label;
 }
 
-// A cage total sits in the top-left of its cell, inset by a sixth of the cell,
-// at a quarter of the cell size.
+// A cage total sits in the top-left cell, a twelfth of a cell inside the cage
+// outline, at a quarter of the cell size. The cage is already inset by a
+// twelfth, so that is a sixth of a cell in from the cell edge.
 function cageTotal(index, size, text) {
   const inset = CELL / 6;
-  const font = CELL / 4;
   const label = svgEl("text", {
     x: PAD + (index % size) * CELL + inset,
-    y: PAD + Math.floor(index / size) * CELL + inset + font,
-    "font-size": font,
+    y: PAD + Math.floor(index / size) * CELL + inset,
+    "font-size": CELL / 4,
   });
   label.textContent = String(text);
   return label;
+}
+
+// Move each total so its drawn digits start at the inset, rather than at the
+// text anchor. The SVG has to be on the page before the digits can be measured.
+function placeCageTotals(svg) {
+  const marks = svg.querySelector(".cage-totals");
+  if (!marks) return;
+  for (const label of marks.children) {
+    const left = Number(label.getAttribute("x"));
+    const top = Number(label.getAttribute("y"));
+    const box = label.getBBox();
+    label.setAttribute("x", left + (left - box.x));
+    label.setAttribute("y", Number(label.getAttribute("y")) + (top - box.y));
+  }
 }
 
 // Pink for a region that is not ready, green for a ready region when asked,
