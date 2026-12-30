@@ -1,50 +1,13 @@
-const SIZE = 9;
-const CELLS = SIZE * SIZE;
-const ALL = 0b1111111110;
+if (typeof SIZE === "undefined") {
+  Object.assign(globalThis, require("./rules.js"));
+}
+
 const COUNT_CAP = 10000;
-
-const HOUSES = [];
-for (let i = 0; i < SIZE; i++) {
-  HOUSES.push([...Array(SIZE)].map((_, j) => i * SIZE + j));
-  HOUSES.push([...Array(SIZE)].map((_, j) => j * SIZE + i));
-}
-for (let br = 0; br < SIZE; br += 3) {
-  for (let bc = 0; bc < SIZE; bc += 3) {
-    const house = [];
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) house.push((br + r) * SIZE + bc + c);
-    }
-    HOUSES.push(house);
-  }
-}
-
-const PEERS = [...Array(CELLS)].map((_, i) => {
-  const peers = new Set();
-  for (const house of HOUSES) {
-    if (house.includes(i)) for (const j of house) if (j !== i) peers.add(j);
-  }
-  return [...peers];
-});
-
-function bit(digit) {
-  return 1 << digit;
-}
-
-function digits(mask) {
-  const list = [];
-  for (let d = 1; d <= SIZE; d++) if (mask & bit(d)) list.push(d);
-  return list;
-}
 
 function countBits(mask) {
   let n = 0;
   for (let d = 1; d <= SIZE; d++) if (mask & bit(d)) n++;
   return n;
-}
-
-function onlyDigit(mask) {
-  const list = digits(mask);
-  return list.length === 1 ? list[0] : 0;
 }
 
 function boardFromGivens(givens) {
@@ -55,56 +18,12 @@ function boardFromGivens(givens) {
   return board;
 }
 
-function propagateHouses(board, houses) {
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const house of houses) {
-      for (const i of house) {
-        if (board[i] === 0) return false;
-        const digit = onlyDigit(board[i]);
-        if (!digit) continue;
-        for (const j of house) {
-          if (j === i) continue;
-          if (board[j] & bit(digit)) {
-            if (onlyDigit(board[j])) return false;
-            board[j] &= ~bit(digit);
-            changed = true;
-          }
-        }
-      }
-      for (let d = 1; d <= SIZE; d++) {
-        let place = -1;
-        let seen = 0;
-        for (const i of house) {
-          if (board[i] & bit(d)) {
-            seen++;
-            place = i;
-          }
-        }
-        if (seen === 0) return false;
-        if (seen === 1 && board[place] !== bit(d)) {
-          board[place] = bit(d);
-          changed = true;
-        }
-      }
-    }
-  }
-  return true;
-}
-
-function rulesDb() {
-  if (typeof RULES_DB !== "undefined") return RULES_DB;
-  return require("./rules.js").RULES_DB;
-}
-
 function applyRules(board, rules) {
-  const db = rulesDb();
   let snapshot;
   do {
     snapshot = board.slice();
     for (const rule of rules) {
-      const entry = db[rule.type];
+      const entry = RULES_DB[rule.type];
       if (!entry || !entry.solve || !entry.solve(board)) return false;
     }
   } while (snapshot.some((value, i) => value !== board[i]));
