@@ -10,8 +10,7 @@
         --given-color: #000;
         --determined-color: #2457a0;
         --candidate-color: #666;
-        --once-background: #f3e0a8;
-        --few-color: #b45309;
+        --once-background: #b7e4c7;
         --cell-selected-background: #dce7f5;
       }
       body { font-family: var(--font-family); }
@@ -68,7 +67,7 @@
         color: #000;
         background: var(--once-background);
       }
-      .marks span.few { color: var(--few-color); }
+      .marks span.few { color: var(--determined-color); }
     </style>
     <script src="solver.js"></script>
     <script src="markup.js"></script>
@@ -113,10 +112,12 @@
               ? "1 solution"
               : count + " solutions";
         if (analysis.counts && !givens[selected] && analysis.candidates[selected].length > 1) {
+          const row = Math.floor(selected / 9) + 1;
+          const col = (selected % 9) + 1;
           const parts = analysis.candidates[selected].map(
-            (d) => d + " in " + analysis.counts[selected][d]
+            (d) => d + " [x" + analysis.counts[selected][d] + "]"
           );
-          text += ". This cell: " + parts.join(", ");
+          text += ". R" + row + "C" + col + " " + parts.join(" ");
         }
         status.textContent = text;
       }
