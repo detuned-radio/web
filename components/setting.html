@@ -69,6 +69,7 @@
       }
       .marks span.few { color: var(--determined-color); }
     </style>
+    <script src="rules.js"></script>
     <script src="solver.js"></script>
     <script src="markup.js"></script>
     <script>
@@ -92,9 +93,45 @@
       let highlight;
       let analysis = null;
       let analysing = false;
+      let rules = [{ type: "classic" }];
 
       function puzzle() {
-        return { size: 9, givens: givens.slice(), rules: [{ type: "classic" }] };
+        return { size: 9, givens: givens.slice(), rules: rules.slice() };
+      }
+
+      function showRules() {
+        const applied = document.getElementById("applied");
+        const extras = document.getElementById("extras");
+        applied.replaceChildren();
+        extras.replaceChildren();
+        for (const rule of rules) {
+          const line = document.createElement("p");
+          line.textContent = RULES_DB[rule.type].wording;
+          if (rule.type !== "classic") {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = "Remove";
+            remove.addEventListener("click", () => setRules(rules.filter((r) => r.type !== rule.type)));
+            line.append(" ", remove);
+          }
+          applied.appendChild(line);
+        }
+        for (const type of Object.keys(RULES_DB)) {
+          if (rules.some((rule) => rule.type === type)) continue;
+          const add = document.createElement("button");
+          add.type = "button";
+          add.textContent = type;
+          add.addEventListener("click", () => setRules(rules.concat([{ type }])));
+          extras.appendChild(add);
+        }
+      }
+
+      function setRules(next) {
+        rules = next;
+        drawBoard();
+        showRules();
+        maybeAnalyse();
+        render();
       }
 
       function showStatus() {
@@ -181,7 +218,8 @@
         render();
       }
 
-      function alignOverlay() {
+      function drawBoard() {
+        if (svg) svg.remove();
         svg = draw(puzzle());
         highlight = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         highlight.setAttribute(
@@ -190,6 +228,10 @@
         );
         svg.querySelector("rect").after(highlight);
         overlay.parentNode.insertBefore(svg, overlay);
+      }
+
+      function alignOverlay() {
+        drawBoard();
         const view = svg.viewBox.baseVal;
         const area = svg.getElementById("cells");
         overlay.style.left = (area.x.baseVal.value / view.width * 100) + "%";
@@ -242,13 +284,17 @@
 
         document.getElementById("reset").addEventListener("click", () => {
           for (let i = 0; i < 81; i++) givens[i] = SAMPLE[i];
+          rules = [{ type: "classic" }];
           analysing = false;
           document.getElementById("analyse").checked = false;
           clearAnalysis();
+          drawBoard();
+          showRules();
           render();
         });
 
         alignOverlay();
+        showRules();
         select(SAMPLE.findIndex((n) => n === 0));
       });
     </script>
@@ -257,6 +303,8 @@
     <div class="board">
       <div class="cells" id="cells"></div>
     </div>
+    <div id="applied"></div>
+    <p id="extras"></p>
     <p>
       <label><input type="checkbox" id="analyse"> Analyse</label>
       <button type="button" id="reset">Reset</button>

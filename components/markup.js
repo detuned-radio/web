@@ -4,10 +4,6 @@ const MINOR = 0.5;
 const MAJOR = 3;
 const PAD = MAJOR / 2;
 
-const MARKUP = {
-  classic: drawClassic,
-};
-
 function svgEl(name, attrs) {
   const node = document.createElementNS(SVG, name);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -28,6 +24,15 @@ function drawClassic(svg, puzzle) {
   }
 
   svg.querySelector("g").append(thin, thick);
+}
+
+function drawDiagonal(svg, puzzle) {
+  const n = puzzle.size;
+  const a = PAD;
+  const b = PAD + n * CELL;
+  const g = svg.querySelector("g");
+  g.appendChild(svgEl("line", { x1: a, y1: a, x2: b, y2: b, "stroke-width": MINOR }));
+  g.appendChild(svgEl("line", { x1: b, y1: a, x2: a, y2: b, "stroke-width": MINOR }));
 }
 
 function draw(puzzle) {
@@ -56,9 +61,12 @@ function draw(puzzle) {
   }));
 
   for (const rule of puzzle.rules) {
-    const drawRule = MARKUP[rule.type];
-    if (drawRule) drawRule(svg, puzzle, rule);
+    const entry = RULES_DB[rule.type];
+    if (entry && entry.draw) entry.draw(svg, puzzle, rule);
   }
 
   return svg;
 }
+
+RULES_DB.classic.draw = drawClassic;
+RULES_DB.diagonal.draw = drawDiagonal;

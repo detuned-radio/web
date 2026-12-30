@@ -26,9 +26,10 @@ const PEERS = [...Array(CELLS)].map((_, i) => {
   return [...peers];
 });
 
-const RULES = {
-  classic: propagateClassic,
-};
+const DIAGONALS = [
+  [...Array(SIZE)].map((_, i) => i * SIZE + i),
+  [...Array(SIZE)].map((_, i) => i * SIZE + (SIZE - 1 - i)),
+];
 
 function bit(digit) {
   return 1 << digit;
@@ -96,10 +97,58 @@ function propagateClassic(board) {
   return true;
 }
 
+function propagateHouses(board, houses) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const house of houses) {
+      for (const i of house) {
+        if (board[i] === 0) return false;
+        const digit = onlyDigit(board[i]);
+        if (!digit) continue;
+        for (const j of house) {
+          if (j === i) continue;
+          if (board[j] & bit(digit)) {
+            if (onlyDigit(board[j])) return false;
+            board[j] &= ~bit(digit);
+            changed = true;
+          }
+        }
+      }
+      for (let d = 1; d <= SIZE; d++) {
+        let place = -1;
+        let seen = 0;
+        for (const i of house) {
+          if (board[i] & bit(d)) {
+            seen++;
+            place = i;
+          }
+        }
+        if (seen === 0) return false;
+        if (seen === 1 && board[place] !== bit(d)) {
+          board[place] = bit(d);
+          changed = true;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+function propagateDiagonal(board) {
+  return propagateHouses(board, DIAGONALS);
+}
+
+function rulesDb() {
+  if (typeof RULES_DB !== "undefined") return RULES_DB;
+  return require("./rules.js").RULES_DB;
+}
+
 function applyRules(board, rules) {
+  const db = rulesDb();
   for (const rule of rules) {
-    const apply = RULES[rule.type];
-    if (!apply || !apply(board)) return false;
+    const entry = db[rule.type];
+    if (!entry || !entry.solve || !entry.solve(board)) return false;
   }
   return true;
 }
@@ -202,5 +251,8 @@ function analyse(puzzle) {
     counts: capped ? null : counts,
   };
 }
+
+rulesDb().classic.solve = propagateClassic;
+rulesDb().diagonal.solve = propagateDiagonal;
 
 if (typeof module !== "undefined") module.exports = { analyse };
