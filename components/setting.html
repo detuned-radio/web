@@ -196,10 +196,13 @@
           return;
         }
         let text;
-        if (analysis.solutionCount === 0) {
-          text = analysis.capped ? "Search stopped after 1s" : "No solution";
-        } else if (analysis.capped) {
-          text = analysis.solutionCount + "+ solutions";
+        if (analysis.capped) {
+          // COUNT_CAP or TIME_CAP stopped the search: keep the capped detail after the prefix.
+          text = analysis.solutionCount === 0
+            ? "Analysis incomplete - Search stopped after 1s"
+            : "Analysis incomplete - " + analysis.solutionCount + "+ solutions";
+        } else if (analysis.solutionCount === 0) {
+          text = "No solution";
         } else if (analysis.solutionCount === 1) {
           text = "1 solution";
         } else {

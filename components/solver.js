@@ -7,7 +7,7 @@ if (typeof SIZE === "undefined") {
 }
 
 // Stop counting after this many solutions, or after TIME_CAP milliseconds.
-// The setter then reports a capped count.
+// The setter then reports "Analysis incomplete - " plus the capped count or time stop.
 const COUNT_CAP = 10000;
 const TIME_CAP = 1000;
 
