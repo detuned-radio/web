@@ -312,7 +312,7 @@
           if (kind !== "fixed" || gridSize !== 9) continue;
           const sized = document.createElement("p");
           sized.className = "heading";
-          sized.textContent = "9×9";
+          sized.textContent = "Fixed (9×9 only)";
           constraints.appendChild(sized);
           for (const type of Object.keys(RULES_DB)) {
             const entry = RULES_DB[type];
