@@ -77,6 +77,7 @@ function createRegionEditor(api) {
     br.hidden = !drawingRegions;
     confirm.hidden = !drawingRegions;
     confirm.disabled = !board || !ready(board);
+    confirm.textContent = kind === "killer" ? "Confirm cages" : "Confirm regions";
     document.getElementById("edit-regions").hidden = !(api.irregular() && !drawingRegions);
     document.getElementById("edit-extra-regions").hidden = !(api.extra() && !drawingRegions);
     document.getElementById("remove-extra-regions").hidden = !(api.extra() && !drawingRegions);
@@ -300,6 +301,7 @@ function createRegionEditor(api) {
     extraRegions: () => store("extra", api.size()).regions.slice(),
     killerRegions: () => store("killer", api.size()).regions.slice(),
     killerTotals: () => ({ ...store("killer", api.size()).totals }),
+    killerConfirmed: () => api.killer() && store("killer", api.size()).confirmed,
     setKillerTotal: setTotal,
     drawing: () => drawingRegions,
     drawingExtra: () => drawingRegions && kind === "extra",

@@ -279,7 +279,7 @@ const RULES_DB = {
       } else {
         for (const house of houses) {
           const total = totals[regions[house[0]]];
-          if (!total) continue;
+          if (total === undefined || total === "") continue;
           marks.appendChild(regionNumber(cageLabelCell(house, size), size, total));
         }
       }

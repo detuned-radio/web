@@ -66,6 +66,7 @@
       #killer-tools button { margin-top: 0.45em; }
       #extra-tools,
       #killer-tools { margin: 0.45em 0 0; }
+      #killer-hint { display: block; margin-top: 0.45em; }
       .cells {
         position: absolute;
         display: grid;
@@ -195,6 +196,7 @@
           regionNumbers: drawing && !regionEditor.drawingExtra() && !regionEditor.drawingKiller(),
           extraNumbers: regionEditor.drawingExtra(),
           killerNumbers: regionEditor.drawingKiller(),
+          killerTotals: killerDisplayTotals(),
         };
       }
 
@@ -218,6 +220,7 @@
         const extra = rules.find((rule) => rule.type === "extra region");
         if (extra && !extraRegionsReady(extra.regions, gridSize)) return false;
         const killer = rules.find((rule) => rule.type === "killer");
+        if (settingTotals) return false;
         if (killer && !cagesReady(killer.regions, killer.totals, gridSize)) return false;
         if (region === "classic") return true;
         return region === "irregular" && regionsComplete(regionEditor.regions(), gridSize);
@@ -239,7 +242,7 @@
             return {
               type: "killer",
               regions: regionEditor.killerRegions(),
-              totals: regionEditor.killerTotals(),
+              totals: killerDisplayTotals(),
             };
           }
           return rule;
@@ -371,6 +374,7 @@
         if (withRules) showRules();
         maybeAnalyse();
         render();
+        showKillerTotals();
       }
 
       function setRules(next) {
@@ -545,10 +549,27 @@
       }
 
       function select(i) {
-        selected = Math.max(0, Math.min(givens.length - 1, i));
-        totalDigits = "";
+        const next = Math.max(0, Math.min(givens.length - 1, i));
+        if (settingTotals && next !== selected) {
+          const id = regionEditor.killerRegions()[selected];
+          const range = id >= 0 ? cageRange(id) : null;
+          const total = Number(totalDigits);
+          if (range && total >= range.min && total <= range.max) {
+            regionEditor.setKillerTotal(id, total);
+          }
+          totalDigits = "";
+          finishTotalsIfReady();
+        } else if (!settingTotals) {
+          totalDigits = "";
+        }
+        selected = next;
         cells[selected].focus();
+        if (settingTotals) {
+          syncRegionRule();
+          drawBoard();
+        }
         render();
+        showKillerTotals();
       }
 
       function clearAnalysis() {
@@ -576,49 +597,97 @@
         render();
       }
 
-      // After Killer cages are confirmed, the top-left cell of a cage takes its
-      // total. Digits build that total. A total is kept only when the cage can
-      // make it. Backspace clears the total.
+      // After Killer cages are confirmed, totals are typed in a separate step.
+      // Digit keys set the selected cage's total. A partial total is shown in
+      // the top-left cell. Givens wait until every cage has a valid total.
+      let settingTotals = false;
       let totalDigits = "";
-      function killerLabelCage(cell) {
-        if (regionEditor.drawing() || !rules.some((rule) => rule.type === "killer")) return -1;
+
+      function killerDisplayTotals() {
+        const totals = regionEditor.killerTotals();
+        if (!settingTotals || !totalDigits) return totals;
+        const id = regionEditor.killerRegions()[selected];
+        if (id >= 0) totals[id] = totalDigits;
+        return totals;
+      }
+
+      function selectedCage() {
+        if (!settingTotals) return -1;
+        return regionEditor.killerRegions()[selected];
+      }
+
+      function cageRange(id) {
         const regions = regionEditor.killerRegions();
-        const id = regions[cell];
-        if (id < 0) return -1;
         const house = regionHouses(regions).find((cells) => regions[cells[0]] === id);
-        return house && cageLabelCell(house, gridSize) === cell ? id : -1;
+        return house ? cageSumRange(house.length, gridSize) : null;
+      }
+
+      function finishTotalsIfReady() {
+        if (!settingTotals || totalDigits) return;
+        if (cagesReady(regionEditor.killerRegions(), regionEditor.killerTotals(), gridSize)) {
+          settingTotals = false;
+        }
+      }
+
+      function beginTotals() {
+        if (regionEditor.drawing() || !regionEditor.killerConfirmed()) return;
+        settingTotals = true;
+        totalDigits = "";
+        analysis = null;
       }
 
       function typeTotal(digit) {
-        const id = killerLabelCage(selected);
-        if (id < 0) return false;
-        const totals = regionEditor.killerTotals();
-        if (totals[id] && !totalDigits) return false;
-        const regions = regionEditor.killerRegions();
-        const house = regionHouses(regions).find((cells) => regions[cells[0]] === id);
-        const range = cageSumRange(house.length, gridSize);
+        if (!settingTotals) return false;
+        const id = selectedCage();
+        if (id < 0) return true;
+        const range = cageRange(id);
         const next = totalDigits + String(digit);
         const value = Number(next);
-        if (next.length > 2 || value > range.max) totalDigits = String(digit);
-        else totalDigits = next;
+        totalDigits = next.length > 2 || value > range.max ? String(digit) : next;
         const total = Number(totalDigits);
         const kept = total >= range.min && total <= range.max ? total : 0;
         regionEditor.setKillerTotal(id, kept);
-        // A finished total leaves the next digit free to place a given.
         if (kept && (totalDigits.length === 2 || total * 10 > range.max)) totalDigits = "";
+        finishTotalsIfReady();
+        syncRegionRule();
+        refresh(false);
+        return true;
+      }
+
+      function commitTotal() {
+        if (!settingTotals || !totalDigits) return false;
+        const id = selectedCage();
+        const range = id >= 0 ? cageRange(id) : null;
+        const total = Number(totalDigits);
+        if (!range || total < range.min || total > range.max) return true;
+        regionEditor.setKillerTotal(id, total);
+        totalDigits = "";
+        finishTotalsIfReady();
         syncRegionRule();
         refresh(false);
         return true;
       }
 
       function clearTotal() {
-        const id = killerLabelCage(selected);
-        if (id < 0 || givens[selected]) return false;
+        if (!settingTotals) return false;
+        const id = selectedCage();
         totalDigits = "";
-        regionEditor.setKillerTotal(id, 0);
+        if (id >= 0) regionEditor.setKillerTotal(id, 0);
         syncRegionRule();
         refresh(false);
         return true;
+      }
+
+      function showKillerTotals() {
+        const tools = document.getElementById("killer-tools");
+        const hint = document.getElementById("killer-hint");
+        const setTotals = document.getElementById("set-killer-totals");
+        const confirmed = regionEditor.killerConfirmed() && !regionEditor.drawing();
+        hint.hidden = !settingTotals;
+        setTotals.hidden = !confirmed || settingTotals;
+        if (settingTotals) tools.hidden = false;
+        document.getElementById("analyse").closest("p").hidden =
+          regionEditor.drawing() || settingTotals;
       }
 
       function buildCells() {
@@ -695,24 +764,36 @@
           },
           onConfirm: () => {
             syncRegionRule();
+            if (regionEditor.killerConfirmed()) beginTotals();
             refresh(true);
+            showKillerTotals();
           },
           onEdit: () => {
+            settingTotals = false;
+            totalDigits = "";
             analysis = null;
             drawBoard();
             showRules();
             render();
+            showKillerTotals();
           },
           onRemove: (name) => {
             const type = name === "killer" ? "killer" : "extra region";
             rules = rules.filter((rule) => rule.type !== type);
             regionEditor.show();
             syncRegionRule();
+            settingTotals = false;
+            totalDigits = "";
             refresh(true);
+            showKillerTotals();
           },
         });
         regionEditor.bind(overlay);
         regionEditor.show();
+        document.getElementById("set-killer-totals").addEventListener("click", () => {
+          beginTotals();
+          refresh(false);
+        });
 
         document.addEventListener("keydown", (event) => {
           if (event.key >= "1" && event.key <= "9" && typeTotal(Number(event.key))) {
@@ -720,6 +801,8 @@
           } else if (event.key >= "1" && event.key <= String(gridSize)) {
             totalDigits = "";
             place(Number(event.key));
+            event.preventDefault();
+          } else if (event.key === "Enter" && commitTotal()) {
             event.preventDefault();
           } else if (event.key === "Backspace" || event.key === "Delete" || event.key === "0") {
             if (!clearTotal()) place(0);
@@ -774,6 +857,7 @@
 
         alignOverlay();
         showRules();
+        showKillerTotals();
         select(SAMPLE.findIndex((n) => n === 0));
       });
     </script>
@@ -830,7 +914,9 @@
             <button type="button" id="remove-extra-regions" hidden>Remove regions</button>
           </p>
           <p id="killer-tools" hidden>
+            <span id="killer-hint" hidden>Click a cage and type its total.</span>
             <button type="button" id="edit-killer-cages" hidden>Edit cages</button>
+            <button type="button" id="set-killer-totals" hidden>Set totals</button>
             <button type="button" id="remove-killer-cages" hidden>Remove cages</button>
           </p>
         </div>
