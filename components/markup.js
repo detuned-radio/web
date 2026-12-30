@@ -1,6 +1,7 @@
 // Builds the empty sudoku SVG and lets each applied rule draw its own marks.
-// CELL, MINOR, MAJOR, PAD, and svgEl are also used by the draw functions in rules.js,
-// so this file must load after rules.js, and drawing must wait until this file has loaded.
+// CELL, MINOR, MAJOR, PAD, svgEl, and the marked-region helpers are also used by
+// the draw functions in rules.js, so this file must load after rules.js, and
+// drawing must wait until this file has loaded.
 
 const SVG = "http://www.w3.org/2000/svg";
 const CELL = 48;
@@ -12,6 +13,27 @@ function svgEl(name, attrs) {
   const node = document.createElementNS(SVG, name);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
   return node;
+}
+
+// A marked region is shaded #ccc, inset by a twelfth of a cell, and outlined
+// with a black border twice the minor grid line. Constraints that mark a
+// rectangle of cells share this group and rectangle.
+function markedRegionGroup() {
+  return svgEl("g", {
+    fill: "#ccc",
+    stroke: "#000",
+    "stroke-width": MINOR * 2,
+  });
+}
+
+function markedRegionRect(col, row, cols, rows) {
+  const inset = CELL / 12;
+  return svgEl("rect", {
+    x: PAD + col * CELL + inset,
+    y: PAD + row * CELL + inset,
+    width: cols * CELL - 2 * inset,
+    height: rows * CELL - 2 * inset,
+  });
 }
 
 // Draw the square grid for this size. Outer lines are thick. Inner cell lines are thin.

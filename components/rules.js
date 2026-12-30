@@ -541,18 +541,13 @@ const RULES_DB = {
       if (size !== 9) return true;
       return propagateHouses(board, windokuWindows(), size);
     },
-    // Shade the four windows #ccc, behind the grid lines and the selection.
+    // Shade the four windows with the shared marked-region padding and border.
     draw(svg, puzzle) {
       if (puzzle.size !== 9) return;
-      const g = svgEl("g", { fill: "#ccc", stroke: "none" });
+      const g = markedRegionGroup();
       for (const r0 of [1, 5]) {
         for (const c0 of [1, 5]) {
-          g.appendChild(svgEl("rect", {
-            x: PAD + c0 * CELL,
-            y: PAD + r0 * CELL,
-            width: 3 * CELL,
-            height: 3 * CELL,
-          }));
+          g.appendChild(markedRegionRect(c0, r0, 3, 3));
         }
       }
       svg.getElementById("cells").after(g);
