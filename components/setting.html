@@ -51,7 +51,8 @@
       }
       .constraints p { margin: 0.4em 0; }
       .constraints label { display: block; }
-      .constraints .sizes label { display: inline; margin-right: 0.6em; }
+      .constraints .sizes label,
+      .constraints .regions label { display: inline; margin-right: 0.6em; }
       .board svg {
         display: block;
         pointer-events: none;
@@ -639,8 +640,10 @@
               <label><input type="radio" name="size" value="9" checked> 9x9</label>
             </p>
             <p>Regions</p>
-            <label><input type="radio" name="region" value="classic" checked> Classic</label>
-            <label><input type="radio" name="region" value="irregular"> Irregular</label>
+            <p class="regions">
+              <label><input type="radio" name="region" value="classic" checked> Classic</label>
+              <label><input type="radio" name="region" value="irregular"> Irregular</label>
+            </p>
           </div>
           <div id="constraints"></div>
         </div>
