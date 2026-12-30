@@ -1,119 +1,56 @@
-const SIZE = 9;
-const CELLS = SIZE * SIZE;
-const ALL = 0b1111111110;
+// Search and analysis for a setter puzzle.
+// In the browser, constraints-common.js and constraints-db.js must already
+// have defined the helpers and RULES_DB. Under Node, this file loads them itself.
+
+if (typeof RULES_DB === "undefined") {
+  Object.assign(globalThis, require("./constraints-common.js"));
+  Object.assign(globalThis, require("./constraints-db.js"));
+}
+
+// Stop counting after this many solutions, or after TIME_CAP milliseconds.
+// The setter then says the analysis is incomplete and names the count stop,
+// the time stop, or both.
 const COUNT_CAP = 10000;
+const TIME_CAP = 1000;
 
-const HOUSES = [];
-for (let i = 0; i < SIZE; i++) {
-  HOUSES.push([...Array(SIZE)].map((_, j) => i * SIZE + j));
-  HOUSES.push([...Array(SIZE)].map((_, j) => j * SIZE + i));
-}
-for (let br = 0; br < SIZE; br += 3) {
-  for (let bc = 0; bc < SIZE; bc += 3) {
-    const house = [];
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) house.push((br + r) * SIZE + bc + c);
-    }
-    HOUSES.push(house);
-  }
-}
-
-const PEERS = [...Array(CELLS)].map((_, i) => {
-  const peers = new Set();
-  for (const house of HOUSES) {
-    if (house.includes(i)) for (const j of house) if (j !== i) peers.add(j);
-  }
-  return [...peers];
-});
-
-const RULES = {
-  classic: propagateClassic,
-};
-
-function bit(digit) {
-  return 1 << digit;
-}
-
-function digits(mask) {
-  const list = [];
-  for (let d = 1; d <= SIZE; d++) if (mask & bit(d)) list.push(d);
-  return list;
-}
-
-function countBits(mask) {
-  let n = 0;
-  for (let d = 1; d <= SIZE; d++) if (mask & bit(d)) n++;
-  return n;
-}
-
-function onlyDigit(mask) {
-  const list = digits(mask);
-  return list.length === 1 ? list[0] : 0;
-}
-
-function boardFromGivens(givens) {
-  const board = new Uint16Array(CELLS);
-  for (let i = 0; i < CELLS; i++) {
-    board[i] = givens[i] ? bit(givens[i]) : ALL;
+// A given cell starts with only that digit. An empty cell starts with every digit possible.
+function boardFromGivens(givens, size) {
+  const cells = size * size;
+  const all = allDigits(size);
+  const board = new Uint16Array(cells);
+  for (let i = 0; i < cells; i++) {
+    board[i] = givens[i] ? bit(givens[i]) : all;
   }
   return board;
 }
 
-function propagateClassic(board) {
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (let i = 0; i < CELLS; i++) {
-      if (board[i] === 0) return false;
-      const digit = onlyDigit(board[i]);
-      if (!digit) continue;
-      for (const j of PEERS[i]) {
-        if (board[j] & bit(digit)) {
-          if (onlyDigit(board[j])) return false;
-          board[j] &= ~bit(digit);
-          changed = true;
-        }
-      }
-    }
-    for (const house of HOUSES) {
-      for (let d = 1; d <= SIZE; d++) {
-        let place = -1;
-        let seen = 0;
-        for (const i of house) {
-          if (board[i] & bit(d)) {
-            seen++;
-            place = i;
-          }
-        }
-        if (seen === 0) return false;
-        if (seen === 1 && board[place] !== bit(d)) {
-          board[place] = bit(d);
-          changed = true;
-        }
-      }
-    }
-  }
-  return true;
-}
-
+// Run every applied rule until the board stops changing.
+// Each solve() mutates the board. Returns false if any rule finds a contradiction.
 function applyRules(board, rules) {
-  for (const rule of rules) {
-    const apply = RULES[rule.type];
-    if (!apply || !apply(board)) return false;
-  }
+  let snapshot;
+  do {
+    snapshot = board.slice();
+    for (const rule of rules) {
+      const entry = RULES_DB[rule.type];
+      if (!entry) return false;
+      // A placeholder with no solve() is listed but not defined yet.
+      if (entry.solve && !entry.solve(board, rule)) return false;
+    }
+  } while (snapshot.some((value, i) => value !== board[i]));
   return true;
 }
 
-function solved(board) {
-  for (let i = 0; i < CELLS; i++) if (!onlyDigit(board[i])) return false;
+function solved(board, size) {
+  for (let i = 0; i < board.length; i++) if (!onlyDigit(board[i], size)) return false;
   return true;
 }
 
-function chooseCell(board) {
+// Unsolved cell with the fewest remaining candidates, or -1 if every cell is solved.
+function chooseCell(board, size) {
   let best = -1;
-  let bestCount = SIZE + 1;
-  for (let i = 0; i < CELLS; i++) {
-    const n = countBits(board[i]);
+  let bestCount = size + 1;
+  for (let i = 0; i < board.length; i++) {
+    const n = digits(board[i], size).length;
     if (n > 1 && n < bestCount) {
       best = i;
       bestCount = n;
@@ -122,85 +59,151 @@ function chooseCell(board) {
   return best;
 }
 
-function search(board, rules, visit, state) {
+// True when the search has used up TIME_CAP. Marks the search stopped.
+function timeUp(state) {
+  if (state.deadline != null && Date.now() >= state.deadline) {
+    state.stop = true;
+    state.timedOut = true;
+    return true;
+  }
+  return false;
+}
+
+// Apply rules to a fixed point, then try each remaining digit in the chosen cell.
+// visit is called with each complete board. state.stop ends the search early,
+// either because COUNT_CAP or TIME_CAP was reached.
+// Each entry to search() is one iteration: this position is visited, rules are
+// applied, and if the grid is not finished a digit is tried in one cell.
+function search(board, rules, visit, state, size) {
+  state.iterations++;
+  if (state.stop || timeUp(state)) return;
   if (!applyRules(board, rules)) return;
-  if (solved(board)) {
+  if (solved(board, size)) {
     visit(board);
     return;
   }
-  const cell = chooseCell(board);
-  for (const digit of digits(board[cell])) {
-    if (state.stop) return;
+  const cell = chooseCell(board, size);
+  for (const digit of digits(board[cell], size)) {
+    if (state.stop || timeUp(state)) return;
     const next = board.slice();
     next[cell] = bit(digit);
-    search(next, rules, visit, state);
+    search(next, rules, visit, state, size);
   }
 }
 
-function hasSolution(board, rules) {
-  const state = { found: false, stop: false };
+function hasSolution(board, rules, counted, size) {
+  const state = {
+    found: false,
+    stop: false,
+    deadline: counted.deadline,
+    iterations: 0,
+  };
   search(board, rules, () => {
     state.found = true;
     state.stop = true;
-  }, state);
+  }, state, size);
+  counted.iterations += state.iterations;
+  if (state.timedOut) counted.timedOut = true;
   return state.found;
 }
 
+// analyse(puzzle) first applies the rules, then searches.
+// Returns:
+//   solutionCount: solutions found, up to COUNT_CAP
+//   capped: true when the search hit COUNT_CAP or TIME_CAP
+//   timedOut: true when the search used up TIME_CAP
+//   candidates: for each cell, digits that appear in at least one solution
+//   determined: the digit when a cell has only one candidate, otherwise 0
+//   counts: for each cell, how many solutions use each digit; null when capped
+//   iterations: search() entries across the counted search and leftover trials
+//   ms: milliseconds this analyse() call actually ran
+// If the givens and rules contradict, solutionCount is 0 and the other fields are empty.
+// A time stop with 0 solutions is also capped, so it is not treated as no solution.
+// timedOut and a count of COUNT_CAP can both be true.
+// When capped, a digit that survived the first applyRules may still be a candidate
+// even if the counted solutions never used it, so those digits are tried one by one.
+// That extra search also stops at TIME_CAP.
 function analyse(puzzle) {
+  const started = Date.now();
+  const size = puzzle.size;
+  const cells = size * size;
   const rules = puzzle.rules;
-  const board = boardFromGivens(puzzle.givens);
+  const board = boardFromGivens(puzzle.givens, size);
   const empty = {
     solutionCount: 0,
     capped: false,
-    candidates: [...Array(CELLS)].map(() => []),
-    determined: Array(CELLS).fill(0),
+    timedOut: false,
+    candidates: [...Array(cells)].map(() => []),
+    determined: Array(cells).fill(0),
     counts: null,
+    iterations: 0,
+    ms: 0,
   };
 
-  if (!applyRules(board, rules)) return empty;
+  if (!applyRules(board, rules)) {
+    empty.ms = Date.now() - started;
+    return empty;
+  }
 
-  const candidates = [...Array(CELLS)].map(() => new Set());
-  const counts = [...Array(CELLS)].map(() => Array(SIZE + 1).fill(0));
-  const counted = { count: 0, stop: false };
+  const candidates = [...Array(cells)].map(() => new Set());
+  const counts = [...Array(cells)].map(() => Array(size + 1).fill(0));
+  const counted = {
+    count: 0,
+    stop: false,
+    timedOut: false,
+    deadline: Date.now() + TIME_CAP,
+    iterations: 0,
+  };
   search(board.slice(), rules, (solution) => {
     counted.count++;
-    for (let i = 0; i < CELLS; i++) {
-      const digit = onlyDigit(solution[i]);
+    for (let i = 0; i < cells; i++) {
+      const digit = onlyDigit(solution[i], size);
       candidates[i].add(digit);
       counts[i][digit]++;
     }
     if (counted.count >= COUNT_CAP) counted.stop = true;
-  }, counted);
+  }, counted, size);
 
-  if (counted.count === 0) return empty;
+  const capped = counted.count >= COUNT_CAP || counted.timedOut;
+  if (counted.count === 0) {
+    const ms = Date.now() - started;
+    return capped
+      ? { ...empty, capped: true, timedOut: counted.timedOut, iterations: counted.iterations, ms }
+      : { ...empty, iterations: counted.iterations, ms };
+  }
 
-  if (counted.count >= COUNT_CAP) {
-    for (let i = 0; i < CELLS; i++) {
+  if (capped) {
+    leftover: for (let i = 0; i < cells; i++) {
       if (puzzle.givens[i]) continue;
-      for (const digit of digits(board[i])) {
+      for (const digit of digits(board[i], size)) {
+        if (counted.timedOut || timeUp(counted)) break leftover;
         if (candidates[i].has(digit)) continue;
-        const trial = boardFromGivens(puzzle.givens);
+        const trial = boardFromGivens(puzzle.givens, size);
         trial[i] = bit(digit);
-        if (hasSolution(trial, rules)) candidates[i].add(digit);
+        if (hasSolution(trial, rules, counted, size)) candidates[i].add(digit);
       }
     }
   }
 
-  const determined = Array(CELLS).fill(0);
+  const determined = Array(cells).fill(0);
   const candidateLists = candidates.map((set, i) => {
     const list = [...set].sort((a, b) => a - b);
     if (list.length === 1) determined[i] = list[0];
     return list;
   });
 
-  const capped = counted.count >= COUNT_CAP;
   return {
     solutionCount: counted.count,
     capped,
+    timedOut: counted.timedOut,
     candidates: candidateLists,
     determined,
     counts: capped ? null : counts,
+    iterations: counted.iterations,
+    ms: Date.now() - started,
   };
 }
 
-if (typeof module !== "undefined") module.exports = { analyse };
+if (typeof module !== "undefined") {
+  module.exports = { analyse };
+}

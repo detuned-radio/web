@@ -1,35 +1,24 @@
-const SVG = "http://www.w3.org/2000/svg";
-const CELL = 48;
-const MINOR = 0.5;
-const MAJOR = 3;
-const PAD = MAJOR / 2;
+// Builds the puzzle SVG. drawGrid draws the square lines. draw creates the SVG,
+// draws the grid, then lets each applied constraint add its own marks.
+// Digits are not drawn here.
 
-const MARKUP = {
-  classic: drawClassic,
-};
-
-function svgEl(name, attrs) {
-  const node = document.createElementNS(SVG, name);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-  return node;
-}
-
-function drawClassic(svg, puzzle) {
-  const n = puzzle.size;
+// Draw the square grid for this size. Outer lines are thick. Inner cell lines are thin.
+// Classic then moves the box-boundary lines into the thick group.
+function drawGrid(svg, n) {
   const board = PAD + n * CELL;
   const thin = svgEl("g", { "stroke-width": MINOR });
   const thick = svgEl("g", { "stroke-width": MAJOR });
-
   for (let i = 0; i <= n; i++) {
     const p = PAD + i * CELL;
-    const line = i % 3 === 0 ? thick : thin;
+    const line = i === 0 || i === n ? thick : thin;
     line.appendChild(svgEl("line", { x1: p, y1: PAD, x2: p, y2: board }));
     line.appendChild(svgEl("line", { x1: PAD, y1: p, x2: board, y2: p }));
   }
-
   svg.querySelector("g").append(thin, thick);
 }
 
+// Returns an SVG with a white background, a cells rectangle, and the square grid.
+// Region marks are drawn next, then any further decorations. Digits are not drawn here.
 function draw(puzzle) {
   const n = puzzle.size;
   const size = PAD * 2 + n * CELL;
@@ -55,9 +44,15 @@ function draw(puzzle) {
     "stroke-linecap": "square",
   }));
 
+  drawGrid(svg, n);
+
+  const region = RULES_DB[puzzle.region];
+  if (region && region.draw) region.draw(svg, puzzle);
+
   for (const rule of puzzle.rules) {
-    const drawRule = MARKUP[rule.type];
-    if (drawRule) drawRule(svg, puzzle, rule);
+    if (rule.type === "classic" || rule.type === "irregular") continue;
+    const entry = RULES_DB[rule.type];
+    if (entry && entry.draw) entry.draw(svg, puzzle, rule);
   }
 
   return svg;
