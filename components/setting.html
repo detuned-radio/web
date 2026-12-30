@@ -223,6 +223,10 @@
         const killer = rules.find((rule) => rule.type === "killer");
         if (settingTotals) return false;
         if (killer && !cagesReady(killer.regions, killer.totals, gridSize)) return false;
+        if (rules.some((rule) => {
+          const entry = RULES_DB[rule.type];
+          return entry && entry.kind && !entry.solve;
+        })) return false;
         if (region === "classic") return true;
         return region === "irregular" && regionsComplete(regionEditor.regions(), gridSize);
       }
@@ -356,7 +360,7 @@
             ? "User defined"
             : kind[0].toUpperCase() + kind.slice(1);
           constraints.appendChild(heading);
-          for (const type of Object.keys(RULES_DB)) {
+          for (const type of Object.keys(RULES_DB).sort()) {
             const entry = RULES_DB[type];
             if (entry.kind !== kind || entry.size) continue;
             if (entry.classic && (region !== "classic" || !classicBoxes(gridSize))) continue;
@@ -368,7 +372,7 @@
           sized.className = "heading";
           sized.textContent = "Fixed (9×9 only)";
           constraints.appendChild(sized);
-          for (const type of Object.keys(RULES_DB)) {
+          for (const type of Object.keys(RULES_DB).sort()) {
             const entry = RULES_DB[type];
             if (entry.kind !== kind || entry.size !== 9) continue;
             addConstraint(type);
@@ -447,6 +451,11 @@
         } else if (analysing && rules.some((rule) => rule.type === "killer") &&
             !cagesReady(regionEditor.killerRegions(), regionEditor.killerTotals(), gridSize)) {
           lead = "Each cage needs a total before analysis can run.";
+        } else if (analysing && rules.some((rule) => {
+          const entry = RULES_DB[rule.type];
+          return entry && entry.kind && !entry.solve;
+        })) {
+          lead = "That constraint is not defined yet.";
         } else if (analysing && !analysisSupported()) {
           lead = "Solution analysis is only available for 9 by 9 Classic.";
         } else if (analysis) {

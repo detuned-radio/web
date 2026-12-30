@@ -371,6 +371,21 @@ const RULES_DB = {
       }
     },
   },
+  // Placeholders. Listed under User defined, with no solve or draw yet.
+  arrow: { kind: "user defined" },
+  consecutive: { kind: "user defined" },
+  eliminate: { kind: "user defined" },
+  kropki: { kind: "user defined" },
+  "little killer": { kind: "user defined" },
+  "odd/even": { kind: "user defined" },
+  palindrome: { kind: "user defined" },
+  "point to next": { kind: "user defined" },
+  sandwich: { kind: "user defined" },
+  "search n": { kind: "user defined" },
+  skyscrapers: { kind: "user defined" },
+  thermo: { kind: "user defined" },
+  "x sums": { kind: "user defined" },
+  xv: { kind: "user defined" },
 };
 
 if (typeof module !== "undefined") {
