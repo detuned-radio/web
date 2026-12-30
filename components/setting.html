@@ -5,21 +5,29 @@
     <title>Set a sudoku</title>
     <style>
       :root {
-        --cell-size: 48px;
         --font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+        --font-scale: calc(2 / 3);
         --given-color: #000;
         --determined-color: #2457a0;
         --candidate-color: #666;
+        --once-color: #b42318;
+        --few-color: #b45309;
         --cell-selected-background: #dce7f5;
-        --grid-color: #000;
       }
       body { font-family: var(--font-family); }
       .board {
+        position: relative;
+        display: inline-block;
+      }
+      .board svg {
+        display: block;
+        pointer-events: none;
+      }
+      .cells {
+        position: absolute;
         display: grid;
-        grid-template-columns: repeat(9, var(--cell-size));
-        grid-template-rows: repeat(9, var(--cell-size));
-        width: max-content;
-        border: 3px solid var(--grid-color);
+        grid-template-columns: repeat(9, 1fr);
+        grid-template-rows: repeat(9, 1fr);
       }
       .cell {
         display: flex;
@@ -29,37 +37,35 @@
         height: 100%;
         padding: 0;
         border: 0;
-        border-right: 1px solid var(--grid-color);
-        border-bottom: 1px solid var(--grid-color);
-        background: #fff;
+        background: transparent;
         font-family: var(--font-family);
-        font-size: calc(var(--cell-size) * 2 / 3);
+        font-size: calc(var(--cell-size) * var(--font-scale));
         color: var(--given-color);
         line-height: 1;
         cursor: pointer;
         appearance: none;
       }
-      .cell:nth-child(3n) { border-right-width: 3px; }
-      .cell:nth-child(n+19):nth-child(-n+27),
-      .cell:nth-child(n+46):nth-child(-n+54),
-      .cell:nth-child(n+73) { border-bottom-width: 3px; }
       .cell.determined { color: var(--determined-color); }
-      .cell.selected { background: var(--cell-selected-background); }
       .marks {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
-        width: 90%;
-        height: 90%;
+        grid-template-rows: repeat(3, 1fr);
+        width: 100%;
+        height: 100%;
         color: var(--candidate-color);
         font-size: calc(var(--cell-size) * 0.22);
+        line-height: 1;
       }
       .marks span {
         display: flex;
         align-items: center;
         justify-content: center;
       }
+      .marks span.once { color: var(--once-color); }
+      .marks span.few { color: var(--few-color); }
     </style>
     <script src="solver.js"></script>
+    <script src="markup.js"></script>
     <script>
       const SAMPLE = [
         5, 3, 0, 0, 7, 0, 0, 0, 0,
@@ -75,17 +81,43 @@
 
       const givens = SAMPLE.slice();
       const cells = [];
+      let overlay;
       let selected = 0;
+      let svg;
+      let highlight;
       let analysis = null;
 
       function puzzle() {
         return { size: 9, givens: givens.slice(), rules: [{ type: "classic" }] };
       }
 
+      function showStatus() {
+        const status = document.getElementById("status");
+        if (!analysis) {
+          status.textContent = "";
+          return;
+        }
+        const count = analysis.capped
+          ? analysis.solutionCount + "+"
+          : String(analysis.solutionCount);
+        let text =
+          analysis.solutionCount === 0
+            ? "No solution"
+            : analysis.solutionCount === 1
+              ? "1 solution"
+              : count + " solutions";
+        if (analysis.counts && !givens[selected] && analysis.candidates[selected].length > 1) {
+          const parts = analysis.candidates[selected].map(
+            (d) => d + " in " + analysis.counts[selected][d]
+          );
+          text += ". This cell: " + parts.join(", ");
+        }
+        status.textContent = text;
+      }
+
       function render() {
         for (let i = 0; i < 81; i++) {
           const cell = cells[i];
-          cell.classList.toggle("selected", i === selected);
           cell.classList.toggle("determined", false);
           cell.replaceChildren();
           if (givens[i]) {
@@ -98,12 +130,26 @@
             marks.className = "marks";
             for (let d = 1; d <= 9; d++) {
               const mark = document.createElement("span");
-              mark.textContent = analysis.candidates[i].includes(d) ? d : "";
+              if (analysis.candidates[i].includes(d)) {
+                mark.textContent = d;
+                if (analysis.counts) {
+                  const n = analysis.counts[i][d];
+                  if (n === 1) mark.className = "once";
+                  else if (n <= 10) mark.className = "few";
+                }
+              }
               marks.appendChild(mark);
             }
             cell.appendChild(marks);
           }
         }
+        showStatus();
+        const area = svg.getElementById("cells");
+        const size = area.width.baseVal.value / 9;
+        highlight.setAttribute("x", area.x.baseVal.value + (selected % 9) * size);
+        highlight.setAttribute("y", area.y.baseVal.value + Math.floor(selected / 9) * size);
+        highlight.setAttribute("width", size);
+        highlight.setAttribute("height", size);
       }
 
       function select(i) {
@@ -119,14 +165,33 @@
         render();
       }
 
+      function alignOverlay() {
+        svg = draw(puzzle());
+        highlight = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        highlight.setAttribute(
+          "fill",
+          getComputedStyle(document.documentElement).getPropertyValue("--cell-selected-background").trim()
+        );
+        svg.querySelector("rect").after(highlight);
+        overlay.parentNode.insertBefore(svg, overlay);
+        const view = svg.viewBox.baseVal;
+        const area = svg.getElementById("cells");
+        overlay.style.left = (area.x.baseVal.value / view.width * 100) + "%";
+        overlay.style.top = (area.y.baseVal.value / view.height * 100) + "%";
+        overlay.style.width = (area.width.baseVal.value / view.width * 100) + "%";
+        overlay.style.height = (area.height.baseVal.value / view.height * 100) + "%";
+        const cellSize = overlay.getBoundingClientRect().width / 9;
+        document.documentElement.style.setProperty("--cell-size", cellSize + "px");
+      }
+
       document.addEventListener("DOMContentLoaded", () => {
-        const board = document.getElementById("board");
+        overlay = document.getElementById("cells");
         for (let i = 0; i < 81; i++) {
           const cell = document.createElement("button");
           cell.type = "button";
           cell.className = "cell";
           cell.addEventListener("click", () => select(i));
-          board.appendChild(cell);
+          overlay.appendChild(cell);
           cells.push(cell);
         }
 
@@ -154,15 +219,6 @@
 
         document.getElementById("analyse").addEventListener("click", () => {
           analysis = analyse(puzzle());
-          const count = analysis.capped
-            ? analysis.solutionCount + "+"
-            : String(analysis.solutionCount);
-          document.getElementById("status").textContent =
-            analysis.solutionCount === 0
-              ? "No solution"
-              : analysis.solutionCount === 1
-                ? "1 solution"
-                : count + " solutions";
           render();
         });
 
@@ -173,13 +229,15 @@
           render();
         });
 
-        render();
+        alignOverlay();
         select(SAMPLE.findIndex((n) => n === 0));
       });
     </script>
   </head>
   <body>
-    <div class="board" id="board"></div>
+    <div class="board">
+      <div class="cells" id="cells"></div>
+    </div>
     <p>
       <button type="button" id="analyse">Analyse</button>
       <button type="button" id="reset">Reset</button>

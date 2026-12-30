@@ -154,15 +154,21 @@ function analyse(puzzle) {
     capped: false,
     candidates: [...Array(CELLS)].map(() => []),
     determined: Array(CELLS).fill(0),
+    counts: null,
   };
 
   if (!applyRules(board, rules)) return empty;
 
   const candidates = [...Array(CELLS)].map(() => new Set());
+  const counts = [...Array(CELLS)].map(() => Array(SIZE + 1).fill(0));
   const counted = { count: 0, stop: false };
   search(board.slice(), rules, (solution) => {
     counted.count++;
-    for (let i = 0; i < CELLS; i++) candidates[i].add(onlyDigit(solution[i]));
+    for (let i = 0; i < CELLS; i++) {
+      const digit = onlyDigit(solution[i]);
+      candidates[i].add(digit);
+      counts[i][digit]++;
+    }
     if (counted.count >= COUNT_CAP) counted.stop = true;
   }, counted);
 
@@ -187,11 +193,13 @@ function analyse(puzzle) {
     return list;
   });
 
+  const capped = counted.count >= COUNT_CAP;
   return {
     solutionCount: counted.count,
-    capped: counted.count >= COUNT_CAP,
+    capped,
     candidates: candidateLists,
     determined,
+    counts: capped ? null : counts,
   };
 }
 
