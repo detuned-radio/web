@@ -253,11 +253,51 @@ function regionBullet(size, region) {
 // solve(board) narrows candidates in place and returns false on contradiction.
 // draw(svg, puzzle, rule) is optional and adds that constraint's marks to the SVG.
 
-// One region id per cell. -1 means the cell is not in a region yet.
-// Region ids are not limited to 0..size-1, so a later surplus or deficit
-// region can use the same mapping.
-function emptyRegions(size) {
-  return Array(size * size).fill(-1);
+// Internal borders for an irregular grid. upright[r][c] is the edge between
+// (r, c) and (r, c+1). flat[r][c] is the edge between (r, c) and (r+1, c).
+// The outer border is always present and is not stored here.
+function emptyBorders(size) {
+  return {
+    upright: Array(size * (size - 1)).fill(false),
+    flat: Array(size * (size - 1)).fill(false),
+  };
+}
+
+function uprightIndex(size, r, c) {
+  return r * (size - 1) + c;
+}
+
+function flatIndex(size, r, c) {
+  return r * size + c;
+}
+
+// One region id per cell, from the drawn borders. Cells stay in one region
+// when no border separates them. Region ids are assigned in cell order.
+function regionsFromBorders(borders, size) {
+  const regions = Array(size * size).fill(-1);
+  let id = 0;
+  for (let start = 0; start < regions.length; start++) {
+    if (regions[start] >= 0) continue;
+    const stack = [start];
+    regions[start] = id;
+    while (stack.length) {
+      const i = stack.pop();
+      const r = Math.floor(i / size);
+      const c = i % size;
+      const next = [];
+      if (c > 0 && !borders.upright[uprightIndex(size, r, c - 1)]) next.push(i - 1);
+      if (c + 1 < size && !borders.upright[uprightIndex(size, r, c)]) next.push(i + 1);
+      if (r > 0 && !borders.flat[flatIndex(size, r - 1, c)]) next.push(i - size);
+      if (r + 1 < size && !borders.flat[flatIndex(size, r, c)]) next.push(i + size);
+      for (const j of next) {
+        if (regions[j] >= 0) continue;
+        regions[j] = id;
+        stack.push(j);
+      }
+    }
+    id++;
+  }
+  return regions;
 }
 
 // Cells grouped by region id. Unassigned cells are left out.
@@ -272,13 +312,12 @@ function regionHouses(regions) {
   return [...groups.values()];
 }
 
-// True when every cell has a region and each region has exactly size cells.
-// Surplus and deficit regions are not accepted yet.
+// True when each region has exactly size cells. A later surplus or deficit
+// region will be allowed to differ from that length.
 function regionsComplete(regions, size) {
   if (!regions || regions.length !== size * size) return false;
   if (regions.some((id) => id < 0)) return false;
-  const houses = regionHouses(regions);
-  return houses.length === size && houses.every((house) => house.length === size);
+  return regionHouses(regions).every((house) => house.length === size);
 }
 
 // The four Windoku windows on a 9×9 grid: rows and columns 2-4 and 6-8.
@@ -333,34 +372,47 @@ const RULES_DB = {
       const finished = regionHouses(regions).filter((house) => house.length === size);
       return propagateHouses(board, houses(size, false).concat(finished), size);
     },
-    // Draw a thick segment on each edge between different regions. The square
-    // grid stays underneath, so a border is one thick segment, not a second
-    // full grid line. An unassigned cell borders any assigned neighbour.
+    // Draw the stored borders, and shade any region whose cell count is not
+    // the grid size. The square grid stays underneath the thick segments.
     draw(svg, puzzle) {
+      const borders = puzzle.borders;
       const regions = puzzle.regions;
-      if (!regions) return;
+      if (!borders || !regions) return;
       const n = puzzle.size;
       const thick = svg.querySelector("g").querySelectorAll(":scope > g")[1];
-      function different(a, b) {
-        return regions[a] !== regions[b] && (regions[a] >= 0 || regions[b] >= 0);
-      }
       for (let r = 0; r < n; r++) {
-        for (let c = 0; c < n; c++) {
-          const i = r * n + c;
-          if (c + 1 < n && different(i, i + 1)) {
-            const x = PAD + (c + 1) * CELL;
-            thick.appendChild(svgEl("line", {
-              x1: x, y1: PAD + r * CELL, x2: x, y2: PAD + (r + 1) * CELL,
-            }));
-          }
-          if (r + 1 < n && different(i, i + n)) {
-            const y = PAD + (r + 1) * CELL;
-            thick.appendChild(svgEl("line", {
-              x1: PAD + c * CELL, y1: y, x2: PAD + (c + 1) * CELL, y2: y,
-            }));
-          }
+        for (let c = 0; c < n - 1; c++) {
+          if (!borders.upright[uprightIndex(n, r, c)]) continue;
+          const x = PAD + (c + 1) * CELL;
+          thick.appendChild(svgEl("line", {
+            x1: x, y1: PAD + r * CELL, x2: x, y2: PAD + (r + 1) * CELL,
+          }));
         }
       }
+      for (let r = 0; r < n - 1; r++) {
+        for (let c = 0; c < n; c++) {
+          if (!borders.flat[flatIndex(n, r, c)]) continue;
+          const y = PAD + (r + 1) * CELL;
+          thick.appendChild(svgEl("line", {
+            x1: PAD + c * CELL, y1: y, x2: PAD + (c + 1) * CELL, y2: y,
+          }));
+        }
+      }
+      const counts = new Map();
+      for (const id of regions) counts.set(id, (counts.get(id) || 0) + 1);
+      const shade = svgEl("g", { fill: "#f4d6d6", stroke: "none" });
+      for (let i = 0; i < regions.length; i++) {
+        if (counts.get(regions[i]) === n) continue;
+        const r = Math.floor(i / n);
+        const c = i % n;
+        shade.appendChild(svgEl("rect", {
+          x: PAD + c * CELL,
+          y: PAD + r * CELL,
+          width: CELL,
+          height: CELL,
+        }));
+      }
+      svg.getElementById("cells").after(shade);
     },
   },
   "non-consecutive": {
@@ -567,8 +619,11 @@ if (typeof module !== "undefined") {
     digits,
     onlyDigit,
     propagateHouses,
-    emptyRegions,
+    emptyBorders,
+    regionsFromBorders,
     regionHouses,
     regionsComplete,
+    uprightIndex,
+    flatIndex,
   };
 }
