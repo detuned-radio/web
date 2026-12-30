@@ -100,6 +100,138 @@ function propagateHouses(board, houseList, size) {
   return true;
 }
 
+// Narrow candidates in groups that may not repeat a digit. A placed digit is
+// removed from the other cells of its group. Unlike propagateHouses, this does
+// not require every digit to appear, so a short chain is allowed.
+// Mutates board. Returns false if a cell has no candidates or a group repeats
+// a placed digit.
+function propagateNoRepeat(board, groups, size) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const group of groups) {
+      for (const i of group) {
+        if (board[i] === 0) return false;
+        const digit = onlyDigit(board[i], size);
+        if (!digit) continue;
+        for (const j of group) {
+          if (j === i) continue;
+          if (board[j] & bit(digit)) {
+            if (onlyDigit(board[j], size)) return false;
+            board[j] &= ~bit(digit);
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  return true;
+}
+
+// 9×9 argyle marks, matching the reference grid. \ is top-left to bottom-right,
+// / is bottom-left to top-right, X is both, and . is unmarked. Other sizes have
+// no argyle pattern.
+const ARGYLE_MARKS = [
+  ".\\..X../.",
+  "\\.\\/.\\/./",
+  ".\\/\\./\\/.",
+  "./\\.X./\\.",
+  "X..X.X..X",
+  ".\\/.X.\\/.",
+  "./\\/.\\/\\.",
+  "/./\\./\\.\\",
+  "./..X..\\.",
+];
+
+function argyleHas(mark, slash) {
+  return mark === "X" || mark === slash;
+}
+
+// Connected chains of 9×9 cells that share one argyle diagonal direction.
+// A \ chain steps down-right. A / chain steps down-left.
+function argyleChains() {
+  const n = 9;
+  const chains = [];
+  function collect(slash, dr, dc) {
+    const seen = Array(n * n).fill(false);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (seen[r * n + c] || !argyleHas(ARGYLE_MARKS[r][c], slash)) continue;
+        let sr = r;
+        let sc = c;
+        while (true) {
+          const pr = sr - dr;
+          const pc = sc - dc;
+          if (pr < 0 || pr >= n || pc < 0 || pc >= n) break;
+          if (!argyleHas(ARGYLE_MARKS[pr][pc], slash)) break;
+          sr = pr;
+          sc = pc;
+        }
+        const cells = [];
+        let cr = sr;
+        let cc = sc;
+        while (cr >= 0 && cr < n && cc >= 0 && cc < n &&
+            argyleHas(ARGYLE_MARKS[cr][cc], slash)) {
+          const i = cr * n + cc;
+          seen[i] = true;
+          cells.push(i);
+          cr += dr;
+          cc += dc;
+        }
+        chains.push({ slash, cells });
+      }
+    }
+  }
+  collect("\\", 1, 1);
+  collect("/", 1, -1);
+  return chains;
+}
+
+// Endpoints of one argyle chain. A free end on the outer board is inset by 8,
+// matching the diagonal marks. Internal joins stay on the shared cell corner.
+function argyleChainLine(chain) {
+  const n = 9;
+  const inset = 8;
+  const first = chain.cells[0];
+  const last = chain.cells[chain.cells.length - 1];
+  const r0 = Math.floor(first / n);
+  const c0 = first % n;
+  const r1 = Math.floor(last / n);
+  const c1 = last % n;
+  let x1;
+  let y1;
+  let x2;
+  let y2;
+  if (chain.slash === "\\") {
+    x1 = PAD + c0 * CELL;
+    y1 = PAD + r0 * CELL;
+    x2 = PAD + (c1 + 1) * CELL;
+    y2 = PAD + (r1 + 1) * CELL;
+    if (r0 === 0 || c0 === 0) {
+      x1 += inset;
+      y1 += inset;
+    }
+    if (r1 === n - 1 || c1 === n - 1) {
+      x2 -= inset;
+      y2 -= inset;
+    }
+  } else {
+    x1 = PAD + (c0 + 1) * CELL;
+    y1 = PAD + r0 * CELL;
+    x2 = PAD + c1 * CELL;
+    y2 = PAD + (r1 + 1) * CELL;
+    if (r0 === 0 || c0 === n - 1) {
+      x1 -= inset;
+      y1 += inset;
+    }
+    if (r1 === n - 1 || c1 === 0) {
+      x2 += inset;
+      y2 -= inset;
+    }
+  }
+  return { x1, y1, x2, y2 };
+}
+
 // The first rules bullet, from the Grid Set-up size and region.
 function regionBullet(size, region) {
   if (region === "irregular") {
@@ -151,35 +283,6 @@ const RULES_DB = {
     solve(board) {
       const size = Math.sqrt(board.length);
       return propagateHouses(board, houses(size, false), size);
-    },
-  },
-  diagonal: {
-    kind: "user defined",
-    decoration: "There are marked diagonals in the grid.",
-    wording(size) {
-      return "each marked diagonal contains each number from 1-" + size + " exactly once.";
-    },
-    solve(board) {
-      const size = Math.sqrt(board.length);
-      const diagonals = [
-        [...Array(size)].map((_, i) => i * size + i),
-        [...Array(size)].map((_, i) => i * size + (size - 1 - i)),
-      ];
-      return propagateHouses(board, diagonals, size);
-    },
-    draw(svg, puzzle) {
-      const n = puzzle.size;
-      const a = PAD + 8;
-      const b = PAD + n * CELL - 8;
-      const g = svgEl("g", {
-        fill: "none",
-        stroke: "#ccc",
-        "stroke-width": 6,
-        "stroke-linecap": "round",
-      });
-      g.appendChild(svgEl("line", { x1: a, y1: a, x2: b, y2: b }));
-      g.appendChild(svgEl("line", { x1: b, y1: a, x2: a, y2: b }));
-      svg.querySelector("g").before(g);
     },
   },
   "non-consecutive": {
@@ -286,6 +389,60 @@ const RULES_DB = {
         }
       }
       return true;
+    },
+  },
+  diagonal: {
+    kind: "global",
+    wording(size) {
+      return "each marked diagonal contains each number from 1-" + size + " exactly once.";
+    },
+    solve(board) {
+      const size = Math.sqrt(board.length);
+      const diagonals = [
+        [...Array(size)].map((_, i) => i * size + i),
+        [...Array(size)].map((_, i) => i * size + (size - 1 - i)),
+      ];
+      return propagateHouses(board, diagonals, size);
+    },
+    draw(svg, puzzle) {
+      const n = puzzle.size;
+      const a = PAD + 8;
+      const b = PAD + n * CELL - 8;
+      const g = svgEl("g", {
+        fill: "none",
+        stroke: "#ccc",
+        "stroke-width": 6,
+        "stroke-linecap": "round",
+      });
+      g.appendChild(svgEl("line", { x1: a, y1: a, x2: b, y2: b }));
+      g.appendChild(svgEl("line", { x1: b, y1: a, x2: a, y2: b }));
+      svg.querySelector("g").before(g);
+    },
+  },
+  argyle: {
+    kind: "global",
+    wording: "each marked argyle diagonal does not repeat a number.",
+    solve(board) {
+      const size = Math.sqrt(board.length);
+      // Only the 9×9 reference pattern is defined. Other sizes add no constraint.
+      if (size !== 9) return true;
+      const groups = argyleChains()
+        .map((chain) => chain.cells)
+        .filter((cells) => cells.length > 1);
+      return propagateNoRepeat(board, groups, size);
+    },
+    draw(svg, puzzle) {
+      if (puzzle.size !== 9) return;
+      const g = svgEl("g", {
+        fill: "none",
+        stroke: "#ccc",
+        "stroke-width": 6,
+        "stroke-linecap": "round",
+      });
+      for (const chain of argyleChains()) {
+        g.appendChild(svgEl("line", argyleChainLine(chain)));
+      }
+      svg.querySelector("g").before(g);
     },
   },
   // Placeholder only. Killer is listed under user defined and is not defined yet.
