@@ -223,8 +223,8 @@
       }
 
       // Status layout:
-      //   Results: Search Complete [search cost]
-      //   or Results: Search Incomplete N.B. [error message] [search cost]
+      //   Results: Search Complete. [search cost]
+      //   or Results: Search Incomplete. N.B. [error message] [search cost]
       //   Solution Count: [message]
       //   Candidates for RxCy are:
       //   [bulleted candidate lines]
@@ -275,10 +275,10 @@
               details = "the search stopped after finding " + COUNT_CAP +
                 " solutions. There may be more.";
             }
-            lead = "Results: Search Incomplete N.B. " + details + " " + analyseCostPhrase() + ".";
+            lead = "Results: Search Incomplete. N.B. " + details + " " + analyseCostPhrase();
             countMessage = "n/a";
           } else {
-            lead = "Results: Search Complete " + analyseCostPhrase() + ".";
+            lead = "Results: Search Complete. " + analyseCostPhrase();
             countMessage = solutionCountPhrase(analysis.solutionCount);
           }
         }
