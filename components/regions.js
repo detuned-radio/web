@@ -50,12 +50,29 @@ function createRegionEditor(api) {
 
   function showTools() {
     const board = current();
-    const show = kind !== null;
-    document.getElementById("region-tools").hidden = !show;
-    document.getElementById("region-hint").hidden = !drawingRegions;
-    document.getElementById("region-break").hidden = !drawingRegions;
-    document.getElementById("confirm-regions").hidden = !drawingRegions;
-    document.getElementById("confirm-regions").disabled = !board || !ready(board);
+    const extraDrawing = drawingRegions && kind === "extra";
+    const regionTools = document.getElementById("region-tools");
+    const extraTools = document.getElementById("extra-region-tools");
+    const hint = document.getElementById("region-hint");
+    const br = document.getElementById("region-break");
+    const confirm = document.getElementById("confirm-regions");
+    // Extra-region drawing uses the same hint and Confirm button, placed under
+    // the extra region checkbox rather than under Regions.
+    if (extraDrawing) {
+      extraTools.prepend(confirm);
+      extraTools.prepend(br);
+      extraTools.prepend(hint);
+    } else {
+      regionTools.prepend(confirm);
+      regionTools.prepend(br);
+      regionTools.prepend(hint);
+    }
+    regionTools.hidden = !api.irregular() || extraDrawing;
+    extraTools.hidden = !api.extra() || (drawingRegions && kind === "irregular");
+    hint.hidden = !drawingRegions;
+    br.hidden = !drawingRegions;
+    confirm.hidden = !drawingRegions;
+    confirm.disabled = !board || !ready(board);
     document.getElementById("edit-regions").hidden = !(api.irregular() && !drawingRegions);
     document.getElementById("edit-extra-regions").hidden = !(api.extra() && !drawingRegions);
     document.getElementById("analyse").closest("p").hidden = drawingRegions;
