@@ -185,6 +185,15 @@
         cost.textContent = "[" + analysis.iterations + " " + word + ", " + analysis.ms + " ms]";
       }
 
+      // TIME_CAP is milliseconds. Whole seconds read as "1 second" or "2 seconds".
+      function timeCapPhrase() {
+        if (TIME_CAP % 1000 === 0) {
+          const seconds = TIME_CAP / 1000;
+          return seconds + (seconds === 1 ? " second" : " seconds");
+        }
+        return TIME_CAP + " ms";
+      }
+
       function showStatus() {
         const status = document.getElementById("status");
         if (analysing && !analysisSupported()) {
@@ -197,16 +206,29 @@
         }
         let text;
         if (analysis.capped) {
-          // COUNT_CAP or TIME_CAP stopped the search: keep the capped detail after the prefix.
-          text = analysis.solutionCount === 0
-            ? "Analysis incomplete - Search stopped after 1s"
-            : "Analysis incomplete - " + analysis.solutionCount + "+ solutions";
+          // Incomplete search: say whether TIME_CAP, COUNT_CAP, or both stopped it.
+          const hitCountCap = analysis.solutionCount >= COUNT_CAP;
+          const timeText = timeCapPhrase();
+          if (analysis.timedOut && hitCountCap) {
+            text = "Analysis incomplete. Stopped after finding " + COUNT_CAP +
+              " solutions, and the search also timed out after " + timeText +
+              ". There may be more.";
+          } else if (analysis.timedOut && analysis.solutionCount === 0) {
+            text = "Analysis incomplete. Timed out after " + timeText +
+              " before finding a solution. This does not mean there is no solution.";
+          } else if (analysis.timedOut) {
+            text = "Analysis incomplete. Timed out after " + timeText +
+              " after finding " + analysis.solutionCount + " solutions. There may be more.";
+          } else {
+            text = "Analysis incomplete. Stopped after finding " + COUNT_CAP +
+              " solutions. There may be more.";
+          }
         } else if (analysis.solutionCount === 0) {
-          text = "No solution";
+          text = "No solution.";
         } else if (analysis.solutionCount === 1) {
-          text = "1 solution";
+          text = "1 solution.";
         } else {
-          text = analysis.solutionCount + " solutions";
+          text = analysis.solutionCount + " solutions.";
         }
         if (analysis.counts && !givens[selected] && analysis.candidates[selected].length > 1) {
           const row = Math.floor(selected / SIZE) + 1;
@@ -214,7 +236,7 @@
           const parts = analysis.candidates[selected].map(
             (d) => d + " [x" + analysis.counts[selected][d] + "]"
           );
-          text += ". R" + row + "C" + col + " " + parts.join(" ");
+          text += " R" + row + "C" + col + " " + parts.join(" ");
         }
         status.textContent = text;
       }
@@ -372,9 +394,10 @@
           }
         });
 
-        // Analyse on: run analyse and show candidates, determined digits, the
-        // solution count, and the search cost beside the checkbox. Analyse off:
-        // clear that overlay and leave only the givens.
+        // Analyse on: run analyse and show candidates, determined digits, a
+        // plain status sentence for the solution count or incomplete search,
+        // and the search cost beside the checkbox. Analyse off: clear that
+        // overlay and leave only the givens.
         document.getElementById("analyse").addEventListener("change", (event) => {
           analysing = event.target.checked;
           if (analysing) maybeAnalyse();

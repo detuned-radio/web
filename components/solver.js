@@ -7,7 +7,8 @@ if (typeof SIZE === "undefined") {
 }
 
 // Stop counting after this many solutions, or after TIME_CAP milliseconds.
-// The setter then reports "Analysis incomplete - " plus the capped count or time stop.
+// The setter then says the analysis is incomplete and names the count stop,
+// the time stop, or both.
 const COUNT_CAP = 10000;
 const TIME_CAP = 1000;
 
@@ -105,6 +106,7 @@ function hasSolution(board, rules, counted) {
 // Returns:
 //   solutionCount: solutions found, up to COUNT_CAP
 //   capped: true when the search hit COUNT_CAP or TIME_CAP
+//   timedOut: true when the search used up TIME_CAP
 //   candidates: for each cell, digits that appear in at least one solution
 //   determined: the digit when a cell has only one candidate, otherwise 0
 //   counts: for each cell, how many solutions use each digit; null when capped
@@ -112,6 +114,7 @@ function hasSolution(board, rules, counted) {
 //   ms: milliseconds this analyse() call actually ran
 // If the givens and rules contradict, solutionCount is 0 and the other fields are empty.
 // A time stop with 0 solutions is also capped, so it is not treated as no solution.
+// timedOut and a count of COUNT_CAP can both be true.
 // When capped, a digit that survived the first applyRules may still be a candidate
 // even if the counted solutions never used it, so those digits are tried one by one.
 // That extra search also stops at TIME_CAP.
@@ -122,6 +125,7 @@ function analyse(puzzle) {
   const empty = {
     solutionCount: 0,
     capped: false,
+    timedOut: false,
     candidates: [...Array(CELLS)].map(() => []),
     determined: Array(CELLS).fill(0),
     counts: null,
@@ -157,7 +161,7 @@ function analyse(puzzle) {
   if (counted.count === 0) {
     const ms = Date.now() - started;
     return capped
-      ? { ...empty, capped: true, iterations: counted.iterations, ms }
+      ? { ...empty, capped: true, timedOut: counted.timedOut, iterations: counted.iterations, ms }
       : { ...empty, iterations: counted.iterations, ms };
   }
 
@@ -184,6 +188,7 @@ function analyse(puzzle) {
   return {
     solutionCount: counted.count,
     capped: counted.count >= COUNT_CAP || counted.timedOut,
+    timedOut: counted.timedOut,
     candidates: candidateLists,
     determined,
     counts: counted.count >= COUNT_CAP || counted.timedOut ? null : counts,
@@ -195,5 +200,7 @@ function analyse(puzzle) {
 if (typeof module !== "undefined") {
   module.exports = {
     analyse,
+    COUNT_CAP,
+    TIME_CAP,
   };
 }
