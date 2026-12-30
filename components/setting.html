@@ -223,7 +223,7 @@
       }
 
       // Status layout:
-      //   [search cost, plus incomplete-search details when the search stopped early]
+      //   Results: [search cost, plus incomplete-search details when the search stopped early]
       //   Solution Count: [message]
       //   Candidates for RxCy are:
       //   [bulleted candidate lines]
@@ -254,7 +254,7 @@
         if (analysing && !analysisSupported()) {
           lead = "Solution analysis is only available for 9 by 9 Classic.";
         } else if (analysis) {
-          lead = analyseCostPhrase();
+          lead = "Results: " + analyseCostPhrase();
           if (analysis.capped) {
             // Incomplete search: say whether TIME_CAP, COUNT_CAP, or both stopped it.
             const hitCountCap = analysis.solutionCount >= COUNT_CAP;
