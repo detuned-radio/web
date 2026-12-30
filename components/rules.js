@@ -333,8 +333,9 @@ const RULES_DB = {
       return propagateHouses(board, houses(size, false).concat(finished), size);
     },
     // Draw a border where neighbouring cells belong to different regions, and
-    // shade a region whose cell count is not the grid size. Unassigned cells
-    // stay clear. A small number shows which region a cell belongs to.
+    // shade a region whose cell count is not the grid size. A cut-off group of
+    // unassigned cells with fewer than size cells is shaded red. A small number
+    // shows which region a cell belongs to.
     draw(svg, puzzle) {
       const regions = puzzle.regions;
       if (!regions) return;
@@ -366,6 +367,39 @@ const RULES_DB = {
         counts.set(id, (counts.get(id) || 0) + 1);
       }
       const shade = svgEl("g", { fill: "#f4d6d6", stroke: "none" });
+      const enclosed = svgEl("g", { fill: "#f4a0a0", stroke: "none" });
+      const seen = Array(regions.length).fill(false);
+      for (let start = 0; start < regions.length; start++) {
+        if (regions[start] >= 0 || seen[start]) continue;
+        const group = [];
+        const stack = [start];
+        seen[start] = true;
+        while (stack.length) {
+          const i = stack.pop();
+          group.push(i);
+          const r = Math.floor(i / n);
+          const c = i % n;
+          const next = [];
+          if (c > 0) next.push(i - 1);
+          if (c + 1 < n) next.push(i + 1);
+          if (r > 0) next.push(i - n);
+          if (r + 1 < n) next.push(i + n);
+          for (const j of next) {
+            if (regions[j] >= 0 || seen[j]) continue;
+            seen[j] = true;
+            stack.push(j);
+          }
+        }
+        if (group.length >= n) continue;
+        for (const i of group) {
+          enclosed.appendChild(svgEl("rect", {
+            x: PAD + (i % n) * CELL,
+            y: PAD + Math.floor(i / n) * CELL,
+            width: CELL,
+            height: CELL,
+          }));
+        }
+      }
       const marks = svgEl("g", {
         fill: "#888",
         stroke: "none",
@@ -389,7 +423,7 @@ const RULES_DB = {
         label.textContent = String(regions[i] + 1);
         marks.appendChild(label);
       }
-      svg.getElementById("cells").after(shade, marks);
+      svg.getElementById("cells").after(shade, enclosed, marks);
     },
   },
   "non-consecutive": {
