@@ -1,7 +1,15 @@
+// Shared grid facts and the constraint records used by the setter.
+// A puzzle is { size, givens, rules }: size is the grid width, givens is one
+// digit per cell with 0 for empty, and rules is a list of { type } objects.
+// The solver keeps one bitmask per cell. Bit d is set when digit d is still possible.
+
 const SIZE = 9;
 const CELLS = SIZE * SIZE;
+// Digits 1-9 as bits 1-9. Bit 0 is unused so bit d is digit d.
 const ALL = 0b1111111110;
 
+// Each house is a list of cell indexes that must hold 1-9 exactly once:
+// 9 rows, then 9 columns, then 9 boxes.
 const HOUSES = [];
 for (let i = 0; i < SIZE; i++) {
   HOUSES.push([...Array(SIZE)].map((_, j) => i * SIZE + j));
@@ -17,6 +25,7 @@ for (let br = 0; br < SIZE; br += 3) {
   }
 }
 
+// PEERS[i] is every other cell that shares a row, column, or box with cell i.
 const PEERS = [...Array(CELLS)].map((_, i) => {
   const peers = new Set();
   for (const house of HOUSES) {
@@ -25,21 +34,28 @@ const PEERS = [...Array(CELLS)].map((_, i) => {
   return [...peers];
 });
 
+// Mask with only digit d still possible.
 function bit(digit) {
   return 1 << digit;
 }
 
+// Digits still possible in a cell, from 1 to 9.
 function digits(mask) {
   const list = [];
   for (let d = 1; d <= SIZE; d++) if (mask & bit(d)) list.push(d);
   return list;
 }
 
+// The digit when exactly one remains, otherwise 0.
 function onlyDigit(mask) {
   const list = digits(mask);
   return list.length === 1 ? list[0] : 0;
 }
 
+// Narrow candidates in the given houses: remove a placed digit from the rest
+// of its house, and place a digit that has only one cell left.
+// Mutates board. Returns false if a cell has no candidates or a house cannot
+// place a digit.
 function propagateHouses(board, houses) {
   let changed = true;
   while (changed) {
@@ -78,11 +94,18 @@ function propagateHouses(board, houses) {
   return true;
 }
 
+// One record per constraint. Adding a constraint means adding one record here.
+// wording is shown on the setter. kind is optional: "user defined" or "global".
+// Classic has no kind, so it is listed on its own and cannot be turned off.
+// solve(board) narrows candidates in place and returns false on contradiction.
+// draw(svg, puzzle, rule) is optional and adds that constraint's marks to the SVG.
 const RULES_DB = {
   classic: {
     wording:
       "Place a number from 1-9 in each empty cell in the grid such that each row, column and marked 3×3 box contains each number exactly once.",
     solve(board) {
+      // Same house logic as propagateHouses, but naked singles use PEERS so a
+      // placed digit is removed from every cell that shares a house with it.
       let changed = true;
       while (changed) {
         changed = false;

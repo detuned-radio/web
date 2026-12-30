@@ -1,3 +1,7 @@
+// Builds the empty sudoku SVG and lets each applied rule draw its own marks.
+// CELL, MINOR, MAJOR, PAD, and svgEl are also used by the draw functions in rules.js,
+// so this file must load after rules.js, and drawing must wait until this file has loaded.
+
 const SVG = "http://www.w3.org/2000/svg";
 const CELL = 48;
 const MINOR = 0.5;
@@ -10,6 +14,8 @@ function svgEl(name, attrs) {
   return node;
 }
 
+// Returns an SVG with a white background, a cells rectangle, and an empty group
+// for lines. Each rule that has draw() then adds its marks. Digits are not drawn here.
 function draw(puzzle) {
   const n = puzzle.size;
   const size = PAD * 2 + n * CELL;

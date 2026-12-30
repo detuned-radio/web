@@ -76,10 +76,13 @@
       }
       .marks span.few { color: var(--determined-color); }
     </style>
+    <!-- rules.js first: solver.js and markup.js use its grid constants and RULES_DB.
+         markup.js last: rule draw functions call CELL, PAD, and svgEl from markup.js. -->
     <script src="rules.js"></script>
     <script src="solver.js"></script>
     <script src="markup.js"></script>
     <script>
+      // Default givens: 81 digits, 0 meaning empty.
       const SAMPLE = [
         0, 0, 0, 6, 0, 0, 5, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -92,6 +95,9 @@
         0, 0, 1, 0, 0, 3, 0, 0, 0,
       ];
 
+      // Page state. givens are the digits on the grid. rules are the applied
+      // constraints, always including classic. analysis is the last analyse()
+      // result, or null when the Analyse checkbox is off.
       const givens = SAMPLE.slice();
       const cells = [];
       let overlay;
@@ -102,6 +108,7 @@
       let analysing = false;
       let rules = [{ type: "classic" }];
 
+      // The current puzzle: { size, givens, rules }.
       function puzzle() {
         return { size: 9, givens: givens.slice(), rules: rules.slice() };
       }
@@ -228,6 +235,7 @@
         document.getElementById("status").textContent = "";
       }
 
+      // Re-run analysis only while the Analyse checkbox is on.
       function maybeAnalyse() {
         if (analysing) analysis = analyse(puzzle());
       }
@@ -295,6 +303,8 @@
           }
         });
 
+        // Analyse on: run analyse and show candidates, determined digits, and the
+        // solution count. Analyse off: clear that overlay and leave only the givens.
         document.getElementById("analyse").addEventListener("change", (event) => {
           analysing = event.target.checked;
           if (analysing) analysis = analyse(puzzle());

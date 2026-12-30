@@ -1,7 +1,12 @@
+// Search and analysis for a setter puzzle.
+// In the browser, rules.js must already have defined SIZE, RULES_DB, and the helpers.
+// Under Node, this file loads rules.js itself.
+
 if (typeof SIZE === "undefined") {
   Object.assign(globalThis, require("./rules.js"));
 }
 
+// Stop counting after this many solutions. The setter then reports a capped count.
 const COUNT_CAP = 10000;
 
 function countBits(mask) {
@@ -10,6 +15,7 @@ function countBits(mask) {
   return n;
 }
 
+// A given cell starts with only that digit. An empty cell starts with every digit possible.
 function boardFromGivens(givens) {
   const board = new Uint16Array(CELLS);
   for (let i = 0; i < CELLS; i++) {
@@ -18,6 +24,8 @@ function boardFromGivens(givens) {
   return board;
 }
 
+// Run every applied rule until the board stops changing.
+// Each solve() mutates the board. Returns false if any rule finds a contradiction.
 function applyRules(board, rules) {
   let snapshot;
   do {
@@ -35,6 +43,7 @@ function solved(board) {
   return true;
 }
 
+// Unsolved cell with the fewest remaining candidates, or -1 if every cell is solved.
 function chooseCell(board) {
   let best = -1;
   let bestCount = SIZE + 1;
@@ -48,6 +57,8 @@ function chooseCell(board) {
   return best;
 }
 
+// Apply rules to a fixed point, then try each remaining digit in the chosen cell.
+// visit is called with each complete board. state.stop ends the search early.
 function search(board, rules, visit, state) {
   if (!applyRules(board, rules)) return;
   if (solved(board)) {
@@ -72,6 +83,16 @@ function hasSolution(board, rules) {
   return state.found;
 }
 
+// analyse(puzzle) first applies the rules, then searches.
+// Returns:
+//   solutionCount: solutions found, up to COUNT_CAP
+//   capped: true when the search hit COUNT_CAP
+//   candidates: for each cell, digits that appear in at least one solution
+//   determined: the digit when a cell has only one candidate, otherwise 0
+//   counts: for each cell, how many solutions use each digit; null when capped
+// If the givens and rules contradict, solutionCount is 0 and the other fields are empty.
+// When capped, a digit that survived the first applyRules may still be a candidate
+// even if the counted solutions never used it, so those digits are tried one by one.
 function analyse(puzzle) {
   const rules = puzzle.rules;
   const board = boardFromGivens(puzzle.givens);
