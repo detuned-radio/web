@@ -21,9 +21,9 @@
         gap: 1.5em;
       }
       .rules-column {
-        flex: 0 0 12em;
-        width: 12em;
-        max-width: 12em;
+        width: 100%;
+        min-height: 16em;
+        margin-bottom: 0.6em;
       }
       .rules-column p,
       #rules p,
@@ -601,11 +601,11 @@
   </head>
   <body>
     <div class="workspace">
-      <div class="rules-column">
-        <p>Rules:</p>
-        <div id="rules"></div>
-      </div>
       <div class="board-column">
+        <div class="rules-column">
+          <p>Rules:</p>
+          <div id="rules"></div>
+        </div>
         <div class="board">
           <div class="cells" id="cells"></div>
         </div>
