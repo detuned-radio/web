@@ -230,9 +230,9 @@
       //   [bulleted candidate lines]
       // When analysis is off, there is no Results line. When the setup is not
       // 9×9 Classic, the top line is the unsupported-setup sentence and no
-      // cost is invented. A timeout, the 10000-solution cap, or both use the
-      // existing plain-English details as the error message, and Solution
-      // Count is n/a. A finished count of 0 is a solution count. Candidate
+      // cost is invented. A timeout, the 10000-solution cap, or both name
+      // that stop once as the error message, and Solution Count is n/a.
+      // A finished count of 0 is a solution count. Candidate
       // lines appear only when the search finished, counts exist, the
       // selected cell is empty, and that cell still has more than one
       // candidate.
@@ -262,17 +262,17 @@
             const timeText = timeCapPhrase();
             let details;
             if (analysis.timedOut && hitCountCap) {
-              details = "The search is incomplete. It stopped after finding " + COUNT_CAP +
-                " solutions, and it also timed out after " + timeText +
+              details = "Stopped after finding " + COUNT_CAP +
+                " solutions and timed out after " + timeText +
                 ". There may be more.";
             } else if (analysis.timedOut && analysis.solutionCount === 0) {
-              details = "The search is incomplete. It timed out after " + timeText +
+              details = "Timed out after " + timeText +
                 " before finding a solution. This does not mean there is no solution.";
             } else if (analysis.timedOut) {
-              details = "The search is incomplete. It timed out after " + timeText +
+              details = "Timed out after " + timeText +
                 " after finding " + analysis.solutionCount + " solutions. There may be more.";
             } else {
-              details = "The search is incomplete. It stopped after finding " + COUNT_CAP +
+              details = "Stopped after finding " + COUNT_CAP +
                 " solutions. There may be more.";
             }
             lead = "Results: Incomplete " + details + " " + analyseCostPhrase();
