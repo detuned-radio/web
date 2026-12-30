@@ -10,7 +10,7 @@
         --given-color: #000;
         --determined-color: #2457a0;
         --candidate-color: #666;
-        --once-color: #b42318;
+        --once-background: #f3e0a8;
         --few-color: #b45309;
         --cell-selected-background: #dce7f5;
       }
@@ -61,7 +61,13 @@
         align-items: center;
         justify-content: center;
       }
-      .marks span.once { color: var(--once-color); }
+      .marks span.once {
+        justify-self: center;
+        align-self: center;
+        font-weight: bold;
+        color: #000;
+        background: var(--once-background);
+      }
       .marks span.few { color: var(--few-color); }
     </style>
     <script src="solver.js"></script>
@@ -135,7 +141,7 @@
                 if (analysis.counts) {
                   const n = analysis.counts[i][d];
                   if (n === 1) mark.className = "once";
-                  else if (n <= 10) mark.className = "few";
+                  else if (n >= 2 && n <= 10) mark.className = "few";
                 }
               }
               marks.appendChild(mark);
