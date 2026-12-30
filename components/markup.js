@@ -28,12 +28,13 @@ function drawClassic(svg, puzzle) {
 
 function drawDiagonal(svg, puzzle) {
   const n = puzzle.size;
-  const a = PAD;
-  const b = PAD + n * CELL;
+  const a = PAD + 8;
+  const b = PAD + n * CELL - 8;
   const g = svgEl("g", {
     fill: "none",
     stroke: "#ccc",
-    "stroke-width": MINOR,
+    "stroke-width": 6,
+    "stroke-linecap": "round",
   });
   g.appendChild(svgEl("line", { x1: a, y1: a, x2: b, y2: b }));
   g.appendChild(svgEl("line", { x1: b, y1: a, x2: a, y2: b }));
