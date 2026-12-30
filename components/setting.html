@@ -183,9 +183,14 @@
       }
 
       // Keep the current region applied while analysis is supported. Extra
-      // constraints stay checked across size and region changes.
+      // constraints stay checked across size and region changes, except a
+      // fixed rule that belongs to one grid size.
       function syncRegionRule() {
-        const extras = rules.filter((rule) => rule.type !== "classic" && rule.type !== "irregular");
+        const extras = rules.filter((rule) => {
+          if (rule.type === "classic" || rule.type === "irregular") return false;
+          const entry = RULES_DB[rule.type];
+          return !entry || !entry.size || entry.size === gridSize;
+        });
         rules = analysisSupported() ? [{ type: region }].concat(extras) : extras;
       }
 
@@ -219,11 +224,13 @@
 
         const bullets = document.createElement("ul");
         addBullet(bullets, regionBullet(gridSize, region));
-        for (const rule of rules) {
-          const entry = RULES_DB[rule.type];
-          if (!entry || entry.kind !== "global") continue;
-          const text = ruleText(entry, gridSize);
-          if (text) addBullet(bullets, text);
+        for (const kind of ["global", "fixed"]) {
+          for (const rule of rules) {
+            const entry = RULES_DB[rule.type];
+            if (!entry || entry.kind !== kind) continue;
+            const text = ruleText(entry, gridSize);
+            if (text) addBullet(bullets, text);
+          }
         }
         rulesText.appendChild(bullets);
 
@@ -255,12 +262,23 @@
           constraints.appendChild(label);
         }
 
-        for (const kind of ["global", "user defined"]) {
+        for (const kind of ["global", "fixed", "user defined"]) {
           const heading = document.createElement("p");
           heading.textContent = kind;
           constraints.appendChild(heading);
           for (const type of Object.keys(RULES_DB)) {
-            if (RULES_DB[type].kind !== kind) continue;
+            const entry = RULES_DB[type];
+            if (entry.kind !== kind || entry.size) continue;
+            addConstraint(type);
+          }
+          // Argyle and Windoku apply only on 9×9, so they sit in their own group.
+          if (kind !== "fixed" || gridSize !== 9) continue;
+          const sized = document.createElement("p");
+          sized.textContent = "9x9";
+          constraints.appendChild(sized);
+          for (const type of Object.keys(RULES_DB)) {
+            const entry = RULES_DB[type];
+            if (entry.kind !== kind || entry.size !== 9) continue;
             addConstraint(type);
           }
         }
@@ -497,7 +515,8 @@
           "fill",
           getComputedStyle(document.documentElement).getPropertyValue("--cell-selected-background").trim()
         );
-        svg.querySelector("rect").after(highlight);
+        const shade = svg.querySelector('g[fill="#ccc"]');
+        (shade || svg.getElementById("cells")).after(highlight);
         overlay.parentNode.insertBefore(svg, overlay);
       }
 

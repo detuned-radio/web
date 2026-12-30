@@ -245,11 +245,28 @@ function regionBullet(size, region) {
 
 // One record per constraint. Adding a constraint means adding one record here.
 // wording is the rules bullet. decoration is the sentence that introduces a
-// user-defined mark. kind is optional: "user defined" or "global".
+// user-defined mark. kind is optional: "global", "fixed", or "user defined".
+// A fixed rule draws the same marks on every puzzle of its size. size, when
+// set, is the only grid width that rule applies to.
 // Classic and irregular have no kind. Grid Set-up chooses them, so they are
 // not listed as checkboxes. Extra constraints stay under their kinds.
 // solve(board) narrows candidates in place and returns false on contradiction.
 // draw(svg, puzzle, rule) is optional and adds that constraint's marks to the SVG.
+
+// The four Windoku windows on a 9×9 grid: rows and columns 2-4 and 6-8.
+function windokuWindows() {
+  const windows = [];
+  for (const r0 of [1, 5]) {
+    for (const c0 of [1, 5]) {
+      const cells = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) cells.push((r0 + r) * 9 + (c0 + c));
+      }
+      windows.push(cells);
+    }
+  }
+  return windows;
+}
 const RULES_DB = {
   classic: {
     wording: regionBullet,
@@ -392,7 +409,7 @@ const RULES_DB = {
     },
   },
   diagonal: {
-    kind: "global",
+    kind: "fixed",
     wording(size) {
       return "each marked diagonal contains each number from 1-" + size + " exactly once.";
     },
@@ -416,11 +433,12 @@ const RULES_DB = {
       });
       g.appendChild(svgEl("line", { x1: a, y1: a, x2: b, y2: b }));
       g.appendChild(svgEl("line", { x1: b, y1: a, x2: a, y2: b }));
-      svg.querySelector("g").before(g);
+      svg.querySelector('g[stroke="#000"]').before(g);
     },
   },
   argyle: {
-    kind: "global",
+    kind: "fixed",
+    size: 9,
     wording: "each marked argyle diagonal does not repeat a number.",
     solve(board) {
       const size = Math.sqrt(board.length);
@@ -442,7 +460,33 @@ const RULES_DB = {
       for (const chain of argyleChains()) {
         g.appendChild(svgEl("line", argyleChainLine(chain)));
       }
-      svg.querySelector("g").before(g);
+      svg.querySelector('g[stroke="#000"]').before(g);
+    },
+  },
+  windoku: {
+    kind: "fixed",
+    size: 9,
+    wording: "each shaded 3×3 region contains each number from 1-9 exactly once.",
+    solve(board) {
+      const size = Math.sqrt(board.length);
+      if (size !== 9) return true;
+      return propagateHouses(board, windokuWindows(), size);
+    },
+    // Shade the four windows #ccc, behind the grid lines and the selection.
+    draw(svg, puzzle) {
+      if (puzzle.size !== 9) return;
+      const g = svgEl("g", { fill: "#ccc", stroke: "none" });
+      for (const r0 of [1, 5]) {
+        for (const c0 of [1, 5]) {
+          g.appendChild(svgEl("rect", {
+            x: PAD + c0 * CELL,
+            y: PAD + r0 * CELL,
+            width: 3 * CELL,
+            height: 3 * CELL,
+          }));
+        }
+      }
+      svg.getElementById("cells").after(g);
     },
   },
   // Placeholder only. Killer is listed under user defined and is not defined yet.
