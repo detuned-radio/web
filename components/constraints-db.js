@@ -1,7 +1,7 @@
 // One record per constraint. Adding a constraint means adding one record here.
 // wording is the rules bullet. kind is optional: "global", "fixed", or "user defined".
 // A user-defined rule also has a lead, shown without a bullet: "For each" and
-// the decoration. Its wording lines are the bullets under that lead.
+// the decoration, then a colon. Its wording lines are the bullets under that lead.
 // A fixed rule draws the same marks on every puzzle of its size. size, when
 // set, is the only grid width that rule applies to.
 // Classic and irregular have no kind. Grid Set-up chooses them, so they are
@@ -216,7 +216,7 @@ const RULES_DB = {
   },
   "extra region": {
     kind: "user defined",
-    lead: "For each shaded region",
+    lead: "For each shaded region:",
     wording(size) {
       return "Each number from 1-" + size + " must also appear exactly once.";
     },
@@ -244,7 +244,7 @@ const RULES_DB = {
   },
   killer: {
     kind: "user defined",
-    lead: "For each marked cage",
+    lead: "For each marked cage:",
     wording: [
       "Numbers must sum to the total in its top-left.",
       "Numbers must not repeat.",
