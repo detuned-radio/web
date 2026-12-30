@@ -184,29 +184,30 @@ function regionNumber(index, size, text) {
   return label;
 }
 
-// A cage total sits in the top-left cell, on the cage outline, at a quarter of
-// the cell size. The cage outline is inset by a twelfth of a cell.
+// A cage total sits in the top-left cell, right-justified on that cell's right
+// inset, at a quarter of the cell size. The inset is a twelfth of a cell.
 function cageTotal(index, size, text) {
   const inset = CELL / 12;
   const label = svgEl("text", {
-    x: PAD + (index % size) * CELL + inset,
+    x: PAD + (index % size) * CELL + CELL - inset,
     y: PAD + Math.floor(index / size) * CELL + inset,
     "font-size": CELL / 4,
+    "text-anchor": "end",
   });
   label.textContent = String(text);
   return label;
 }
 
-// Move each total so its drawn digits start at the inset, rather than at the
-// text anchor. The SVG has to be on the page before the digits can be measured.
+// Move each total so its drawn digits end at the right inset, rather than at
+// the text anchor. The SVG has to be on the page before the digits can be measured.
 function placeCageTotals(svg) {
   const marks = svg.querySelector(".cage-totals");
   if (!marks) return;
   for (const label of marks.children) {
-    const left = Number(label.getAttribute("x"));
+    const right = Number(label.getAttribute("x"));
     const top = Number(label.getAttribute("y"));
     const box = label.getBBox();
-    label.setAttribute("x", left + (left - box.x));
+    label.setAttribute("x", right + (right - (box.x + box.width)));
     label.setAttribute("y", Number(label.getAttribute("y")) + (top - box.y));
   }
 }
