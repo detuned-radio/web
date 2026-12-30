@@ -30,9 +30,14 @@ function drawDiagonal(svg, puzzle) {
   const n = puzzle.size;
   const a = PAD;
   const b = PAD + n * CELL;
-  const g = svg.querySelector("g");
-  g.appendChild(svgEl("line", { x1: a, y1: a, x2: b, y2: b, "stroke-width": MINOR }));
-  g.appendChild(svgEl("line", { x1: b, y1: a, x2: a, y2: b, "stroke-width": MINOR }));
+  const g = svgEl("g", {
+    fill: "none",
+    stroke: "#ccc",
+    "stroke-width": MINOR,
+  });
+  g.appendChild(svgEl("line", { x1: a, y1: a, x2: b, y2: b }));
+  g.appendChild(svgEl("line", { x1: b, y1: a, x2: a, y2: b }));
+  svg.querySelector("g").before(g);
 }
 
 function draw(puzzle) {
