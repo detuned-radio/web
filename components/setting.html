@@ -173,6 +173,18 @@
         render();
       }
 
+      // Beside Analyse: last analyse() cost as [x iterations, t ms]. Empty when
+      // Analyse is off, or when the setup is not 9×9 Classic.
+      function showAnalyseCost() {
+        const cost = document.getElementById("analyse-cost");
+        if (!analysing || !analysis) {
+          cost.textContent = "";
+          return;
+        }
+        const word = analysis.iterations === 1 ? "iteration" : "iterations";
+        cost.textContent = "[" + analysis.iterations + " " + word + ", " + analysis.ms + " ms]";
+      }
+
       function showStatus() {
         const status = document.getElementById("status");
         if (analysing && !analysisSupported()) {
@@ -232,6 +244,7 @@
             cell.appendChild(marks);
           }
         }
+        showAnalyseCost();
         showStatus();
         const area = svg.getElementById("cells");
         const size = area.width.baseVal.value / SIZE;
@@ -250,6 +263,7 @@
       function clearAnalysis() {
         analysis = null;
         document.getElementById("status").textContent = "";
+        document.getElementById("analyse-cost").textContent = "";
       }
 
       // Re-run analysis only while the Analyse checkbox is on, and only for
@@ -355,8 +369,9 @@
           }
         });
 
-        // Analyse on: run analyse and show candidates, determined digits, and the
-        // solution count. Analyse off: clear that overlay and leave only the givens.
+        // Analyse on: run analyse and show candidates, determined digits, the
+        // solution count, and the search cost beside the checkbox. Analyse off:
+        // clear that overlay and leave only the givens.
         document.getElementById("analyse").addEventListener("change", (event) => {
           analysing = event.target.checked;
           if (analysing) maybeAnalyse();
@@ -415,6 +430,7 @@
     <div id="rules"></div>
     <p>
       <label><input type="checkbox" id="analyse"> Analyse</label>
+      <span id="analyse-cost"></span>
       <button type="button" id="reset">Reset</button>
     </p>
     <p id="status"></p>

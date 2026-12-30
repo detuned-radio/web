@@ -66,7 +66,10 @@ function timeUp(state) {
 // Apply rules to a fixed point, then try each remaining digit in the chosen cell.
 // visit is called with each complete board. state.stop ends the search early,
 // either because COUNT_CAP or TIME_CAP was reached.
+// Each entry to search() is one iteration: this position is visited, rules are
+// applied, and if the grid is not finished a digit is tried in one cell.
 function search(board, rules, visit, state) {
+  state.iterations++;
   if (state.stop || timeUp(state)) return;
   if (!applyRules(board, rules)) return;
   if (solved(board)) {
@@ -83,11 +86,17 @@ function search(board, rules, visit, state) {
 }
 
 function hasSolution(board, rules, counted) {
-  const state = { found: false, stop: false, deadline: counted.deadline };
+  const state = {
+    found: false,
+    stop: false,
+    deadline: counted.deadline,
+    iterations: 0,
+  };
   search(board, rules, () => {
     state.found = true;
     state.stop = true;
   }, state);
+  counted.iterations += state.iterations;
   if (state.timedOut) counted.timedOut = true;
   return state.found;
 }
@@ -99,12 +108,15 @@ function hasSolution(board, rules, counted) {
 //   candidates: for each cell, digits that appear in at least one solution
 //   determined: the digit when a cell has only one candidate, otherwise 0
 //   counts: for each cell, how many solutions use each digit; null when capped
+//   iterations: search() entries across the counted search and leftover trials
+//   ms: milliseconds this analyse() call actually ran
 // If the givens and rules contradict, solutionCount is 0 and the other fields are empty.
 // A time stop with 0 solutions is also capped, so it is not treated as no solution.
 // When capped, a digit that survived the first applyRules may still be a candidate
 // even if the counted solutions never used it, so those digits are tried one by one.
 // That extra search also stops at TIME_CAP.
 function analyse(puzzle) {
+  const started = Date.now();
   const rules = puzzle.rules;
   const board = boardFromGivens(puzzle.givens);
   const empty = {
@@ -113,9 +125,14 @@ function analyse(puzzle) {
     candidates: [...Array(CELLS)].map(() => []),
     determined: Array(CELLS).fill(0),
     counts: null,
+    iterations: 0,
+    ms: 0,
   };
 
-  if (!applyRules(board, rules)) return empty;
+  if (!applyRules(board, rules)) {
+    empty.ms = Date.now() - started;
+    return empty;
+  }
 
   const candidates = [...Array(CELLS)].map(() => new Set());
   const counts = [...Array(CELLS)].map(() => Array(SIZE + 1).fill(0));
@@ -124,6 +141,7 @@ function analyse(puzzle) {
     stop: false,
     timedOut: false,
     deadline: Date.now() + TIME_CAP,
+    iterations: 0,
   };
   search(board.slice(), rules, (solution) => {
     counted.count++;
@@ -137,7 +155,10 @@ function analyse(puzzle) {
 
   const capped = counted.count >= COUNT_CAP || counted.timedOut;
   if (counted.count === 0) {
-    return capped ? { ...empty, capped: true } : empty;
+    const ms = Date.now() - started;
+    return capped
+      ? { ...empty, capped: true, iterations: counted.iterations, ms }
+      : { ...empty, iterations: counted.iterations, ms };
   }
 
   if (capped) {
@@ -166,6 +187,8 @@ function analyse(puzzle) {
     candidates: candidateLists,
     determined,
     counts: counted.count >= COUNT_CAP || counted.timedOut ? null : counts,
+    iterations: counted.iterations,
+    ms: Date.now() - started,
   };
 }
 
