@@ -14,50 +14,53 @@
         --few-background: #dce7f5;
         --cell-selected-background: #dce7f5;
       }
-      body { font-family: var(--font-family); }
+      body {
+        margin: 0.5em;
+        font-family: var(--font-family);
+      }
       .workspace {
         display: flex;
         flex-direction: column;
         align-items: flex-start;
         gap: 0.6em;
       }
-      .play {
-        display: flex;
-        align-items: flex-start;
-        gap: 1.5em;
+      .workspace p,
+      #rules p,
+      #rules li {
+        margin: 0.45em 0 0;
+        overflow-wrap: break-word;
       }
       .rules-column {
         width: 100%;
         min-height: 8em;
       }
-      .rules-column p,
-      #rules p,
-      #rules li {
-        margin: 0.4em 0 0;
-        overflow-wrap: break-word;
-      }
+      .rules-column > p:first-child { margin-top: 0; }
       #rules ul {
         margin: 0.2em 0 0;
         padding-left: 1.2em;
       }
-      .rules-column > p:first-child { margin-top: 0; }
-      .board-column {
-        width: min-content;
+      .play {
+        display: flex;
+        align-items: flex-start;
+        gap: 1.5em;
       }
-      .board-column p { margin: 0.6em 0 0; }
+      .board-column { width: min-content; }
+      .board-column > p:first-of-type { margin-top: 0.6em; }
       .board {
         position: relative;
         display: inline-block;
       }
-      .constraints p { margin: 0.4em 0; }
-      .constraints label { display: block; }
-      .constraints .sizes label,
-      .constraints .regions label { display: inline; margin-right: 0.6em; }
-      #region-tools[hidden] { display: none; }
       .board svg {
         display: block;
         pointer-events: none;
       }
+      .constraints label { display: block; }
+      .constraints .sizes label,
+      .constraints .regions label {
+        display: inline;
+        margin-right: 0.6em;
+      }
+      #region-tools button { margin-top: 0.45em; }
       .cells {
         position: absolute;
         display: grid;
@@ -112,7 +115,7 @@
       #status {
         box-sizing: border-box;
         width: 100%;
-        margin: 0.6em 0;
+        margin: 0.6em 0 0;
         padding: 0.5em 0.7em;
         border: 1px solid #000;
         min-height: 1.2em;
