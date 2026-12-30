@@ -102,8 +102,8 @@
       // only for this page session. gridSize and region are the Grid Set-up
       // choices. rules are the applied constraints: classic when the setup is
       // 9×9 Classic, plus any extra constraints that are checked. analysis is
-      // the last analyse() result, or null when Analyse is off or the setup is
-      // not supported.
+      // the last analyse() result, or null when the Turn on solution analysis
+      // checkbox is off or the setup is not supported.
       const givens = SAMPLE.slice();
       const savedGivens = SAMPLE.slice();
       const cells = [];
@@ -178,8 +178,9 @@
         render();
       }
 
-      // Beside Analyse: last analyse() cost as [x iterations, t ms]. Empty when
-      // Analyse is off, or when the setup is not 9×9 Classic.
+      // Beside the Turn on solution analysis checkbox: last analyse() cost as
+      // [x iterations, t ms]. Empty when that checkbox is off, or when the
+      // setup is not 9×9 Classic.
       function showAnalyseCost() {
         const cost = document.getElementById("analyse-cost");
         if (!analysing || !analysis) {
@@ -202,7 +203,7 @@
       function showStatus() {
         const status = document.getElementById("status");
         if (analysing && !analysisSupported()) {
-          status.textContent = "Analyse is only available for 9×9 Classic.";
+          status.textContent = "Solution analysis is only available for 9×9 Classic.";
           return;
         }
         if (!analysis) {
@@ -304,8 +305,9 @@
         document.getElementById("analyse-cost").textContent = "";
       }
 
-      // Re-run analysis only while the Analyse checkbox is on, and only for
-      // 9×9 Classic. Other sizes and Irregular must not use the 9×9 solver.
+      // Re-run analysis only while the Turn on solution analysis checkbox is
+      // on, and only for 9×9 Classic. Other sizes and Irregular must not use
+      // the 9×9 solver.
       function maybeAnalyse() {
         if (!analysing) return;
         if (!analysisSupported()) {
@@ -407,10 +409,10 @@
           }
         });
 
-        // Analyse on: run analyse and show candidates, determined digits, a
-        // plain status sentence for the solution count or incomplete search,
-        // and the search cost beside the checkbox. Analyse off: clear that
-        // overlay and leave only the givens.
+        // Turn on solution analysis checked: run analyse and show candidates,
+        // determined digits, a plain status sentence for the solution count or
+        // incomplete search, and the search cost beside the checkbox.
+        // Unchecked: clear that overlay and leave only the givens.
         document.getElementById("analyse").addEventListener("change", (event) => {
           analysing = event.target.checked;
           if (analysing) maybeAnalyse();
@@ -423,8 +425,8 @@
         }
 
         // Save and Reset to saved change the digits only. Grid Set-up, extra
-        // constraints, and the Analyse checkbox stay as they are. If Analyse
-        // is on, re-run analysis after the digits change.
+        // constraints, and the Turn on solution analysis checkbox stay as they
+        // are. If that checkbox is on, re-run analysis after the digits change.
         document.getElementById("save-givens").addEventListener("click", () => {
           for (let i = 0; i < CELLS; i++) savedGivens[i] = givens[i];
         });
@@ -471,7 +473,7 @@
       </div>
     </div>
     <p>
-      <label><input type="checkbox" id="analyse"> Analyse</label>
+      <label><input type="checkbox" id="analyse"> Turn on solution analysis</label>
       <span id="analyse-cost"></span>
     </p>
     <p id="status"></p>
