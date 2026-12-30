@@ -19,6 +19,17 @@
         align-items: flex-start;
         gap: 1.5em;
       }
+      .rules-column {
+        flex: 0 0 12em;
+        width: 12em;
+        max-width: 12em;
+      }
+      .rules-column p,
+      #rules p {
+        margin: 0.4em 0 0;
+        overflow-wrap: break-word;
+      }
+      .rules-column > p:first-child { margin-top: 0; }
       .board-column p { margin: 0.6em 0 0; }
       .board {
         position: relative;
@@ -490,6 +501,10 @@
   </head>
   <body>
     <div class="workspace">
+      <div class="rules-column">
+        <p>Rules:</p>
+        <div id="rules"></div>
+      </div>
       <div class="board-column">
         <div class="board">
           <div class="cells" id="cells"></div>
@@ -522,7 +537,5 @@
       <label><input type="checkbox" id="analyse"> Turn on solution analysis</label>
     </p>
     <div id="status"></div>
-    <p>Rules:</p>
-    <div id="rules"></div>
   </body>
 </html>
