@@ -75,7 +75,9 @@ function createRegionEditor(api) {
       autoRegions[api.size()] = -1;
     }
     if (erase) {
-      if (regions[index] !== id) return;
+      if (regions[index] < 0) return;
+      if (id >= 0 && regions[index] !== id) return;
+      id = regions[index];
       regions[index] = -1;
     } else {
       if (regions[index] === id) return;
@@ -127,17 +129,24 @@ function createRegionEditor(api) {
   // the cell. A drag that starts on a region edits that region, including one
   // that already has the right number of cells. Dragging within the region
   // clears the cells after the first. Dragging from the region onto other cells
-  // adds them. A drag that starts on an empty cell fills the region still being drawn.
+  // adds them. A drag that starts on an empty cell fills empty cells, and
+  // takes a cell out of its region when the drag moves onto that region.
   function bind(overlay) {
     let start = -1;
     let dragging = false;
     let erase = false;
+    let fromEmpty = false;
     let regionId = -1;
     const seen = new Set();
 
     function apply(index) {
       if (index < 0 || seen.has(index)) return;
       seen.add(index);
+      // A drag that began on an empty cell takes a region cell away.
+      if (fromEmpty && regions[index] >= 0) {
+        paint(index, true, -1);
+        return;
+      }
       paint(index, erase, regionId);
     }
 
@@ -148,6 +157,7 @@ function createRegionEditor(api) {
       start = index;
       dragging = false;
       erase = false;
+      fromEmpty = false;
       seen.clear();
     });
 
@@ -158,12 +168,15 @@ function createRegionEditor(api) {
         if (index < 0 || index === start) return;
         dragging = true;
         const startRegion = regions[start];
+        fromEmpty = startRegion < 0;
         regionId = startRegion >= 0 ? startRegion : openRegion();
         erase = startRegion === regionId && regions[index] === regionId;
         try { overlay.setPointerCapture(event.pointerId); } catch (error) {}
         // Clearing leaves the first cell, so a drag onto one neighbour removes
         // that one cell and the region can be tweaked after it is complete.
-        if (!erase) apply(start);
+        // A drag from an empty cell onto a region takes cells out, so the
+        // empty start cell is left empty.
+        if (!erase && !(fromEmpty && regions[index] >= 0)) apply(start);
       }
       apply(index);
     });
