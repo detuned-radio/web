@@ -69,8 +69,9 @@ function createRegionEditor(api) {
     autoRegions[size] = autoRegion;
   }
 
-  // Fill an unassigned group when it does not touch the edge of the grid and
-  // every neighbouring assigned cell belongs to the same region.
+  // An unassigned group cut off by other regions, or by the edge of the grid,
+  // becomes its own region when it has exactly size cells. Row 2 is filled
+  // this way when row 1 and row 3 are already regions.
   function fillEnclosed() {
     const size = api.size();
     const seen = Array(regions.length).fill(false);
@@ -80,32 +81,26 @@ function createRegionEditor(api) {
       const group = [];
       const stack = [start];
       seen[start] = true;
-      let touchesEdge = false;
-      const neighbours = new Set();
       while (stack.length) {
         const i = stack.pop();
         group.push(i);
         const r = Math.floor(i / size);
         const c = i % size;
-        if (r === 0 || c === 0 || r === size - 1 || c === size - 1) touchesEdge = true;
         const next = [];
         if (c > 0) next.push(i - 1);
         if (c + 1 < size) next.push(i + 1);
         if (r > 0) next.push(i - size);
         if (r + 1 < size) next.push(i + size);
         for (const j of next) {
-          if (regions[j] < 0) {
-            if (!seen[j]) {
-              seen[j] = true;
-              stack.push(j);
-            }
-          } else {
-            neighbours.add(regions[j]);
-          }
+          if (regions[j] >= 0 || seen[j]) continue;
+          seen[j] = true;
+          stack.push(j);
         }
       }
-      if (touchesEdge || neighbours.size !== 1) continue;
-      const id = [...neighbours][0];
+      if (group.length !== size) continue;
+      const used = new Set(regions.filter((id) => id >= 0));
+      let id = 0;
+      while (used.has(id)) id++;
       for (const i of group) regions[i] = id;
       activeRegion = id;
       activeRegions[size] = id;
@@ -231,8 +226,8 @@ function createRegionEditor(api) {
     });
 
     function stop() {
-      // Fill enclosed cells when the drag ends. Doing this during an erase
-      // would put back a cell the drag has just taken out.
+      // Fill a cut-off group when the drag ends. Doing this during an erase
+      // would put back cells the drag has just taken out.
       if (dragging && !removed && fillEnclosed()) {
         syncLastRegion();
         api.onPaint();
