@@ -165,10 +165,22 @@
         render();
       }
 
+      function givenCount() {
+        return givens.filter(Boolean).length;
+      }
+
+      function maybeAnalyse() {
+        if (givenCount() >= 10) {
+          analysis = analyse(puzzle());
+        } else {
+          analysis = null;
+          document.getElementById("status").textContent = "";
+        }
+      }
+
       function place(n) {
         givens[selected] = n;
-        analysis = null;
-        document.getElementById("status").textContent = "";
+        maybeAnalyse();
         render();
       }
 
@@ -231,8 +243,7 @@
 
         document.getElementById("reset").addEventListener("click", () => {
           for (let i = 0; i < 81; i++) givens[i] = SAMPLE[i];
-          analysis = null;
-          document.getElementById("status").textContent = "";
+          maybeAnalyse();
           render();
         });
 
