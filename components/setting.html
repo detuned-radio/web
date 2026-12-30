@@ -262,17 +262,17 @@
             const timeText = timeCapPhrase();
             let details;
             if (analysis.timedOut && hitCountCap) {
-              details = "Stopped after finding " + COUNT_CAP +
+              details = "the search stopped after finding " + COUNT_CAP +
                 " solutions and timed out after " + timeText +
                 ". There may be more.";
             } else if (analysis.timedOut && analysis.solutionCount === 0) {
-              details = "Timed out after " + timeText +
+              details = "the search timed out after " + timeText +
                 " before finding a solution. This does not mean there is no solution.";
             } else if (analysis.timedOut) {
-              details = "Timed out after " + timeText +
+              details = "the search timed out after " + timeText +
                 " after finding " + analysis.solutionCount + " solutions. There may be more.";
             } else {
-              details = "Stopped after finding " + COUNT_CAP +
+              details = "the search stopped after finding " + COUNT_CAP +
                 " solutions. There may be more.";
             }
             lead = "Results: Incomplete " + details + " " + analyseCostPhrase();
