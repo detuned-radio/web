@@ -9,12 +9,6 @@ if (typeof SIZE === "undefined") {
 // Stop counting after this many solutions. The setter then reports a capped count.
 const COUNT_CAP = 10000;
 
-function countBits(mask) {
-  let n = 0;
-  for (let d = 1; d <= SIZE; d++) if (mask & bit(d)) n++;
-  return n;
-}
-
 // A given cell starts with only that digit. An empty cell starts with every digit possible.
 function boardFromGivens(givens) {
   const board = new Uint16Array(CELLS);
@@ -48,7 +42,7 @@ function chooseCell(board) {
   let best = -1;
   let bestCount = SIZE + 1;
   for (let i = 0; i < CELLS; i++) {
-    const n = countBits(board[i]);
+    const n = digits(board[i]).length;
     if (n > 1 && n < bestCount) {
       best = i;
       bestCount = n;
@@ -153,12 +147,5 @@ function analyse(puzzle) {
 if (typeof module !== "undefined") {
   module.exports = {
     analyse,
-    SIZE,
-    CELLS,
-    HOUSES,
-    PEERS,
-    bit,
-    onlyDigit,
-    propagateHouses,
   };
 }

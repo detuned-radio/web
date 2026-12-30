@@ -25,15 +25,6 @@ for (let br = 0; br < SIZE; br += 3) {
   }
 }
 
-// PEERS[i] is every other cell that shares a row, column, or box with cell i.
-const PEERS = [...Array(CELLS)].map((_, i) => {
-  const peers = new Set();
-  for (const house of HOUSES) {
-    if (house.includes(i)) for (const j of house) if (j !== i) peers.add(j);
-  }
-  return [...peers];
-});
-
 // Mask with only digit d still possible.
 function bit(digit) {
   return 1 << digit;
@@ -104,42 +95,7 @@ const RULES_DB = {
     wording:
       "Place a number from 1-9 in each empty cell in the grid such that each row, column and marked 3×3 box contains each number exactly once.",
     solve(board) {
-      // Same house logic as propagateHouses, but naked singles use PEERS so a
-      // placed digit is removed from every cell that shares a house with it.
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (let i = 0; i < CELLS; i++) {
-          if (board[i] === 0) return false;
-          const digit = onlyDigit(board[i]);
-          if (!digit) continue;
-          for (const j of PEERS[i]) {
-            if (board[j] & bit(digit)) {
-              if (onlyDigit(board[j])) return false;
-              board[j] &= ~bit(digit);
-              changed = true;
-            }
-          }
-        }
-        for (const house of HOUSES) {
-          for (let d = 1; d <= SIZE; d++) {
-            let place = -1;
-            let seen = 0;
-            for (const i of house) {
-              if (board[i] & bit(d)) {
-                seen++;
-                place = i;
-              }
-            }
-            if (seen === 0) return false;
-            if (seen === 1 && board[place] !== bit(d)) {
-              board[place] = bit(d);
-              changed = true;
-            }
-          }
-        }
-      }
-      return true;
+      return propagateHouses(board, HOUSES);
     },
     draw(svg, puzzle) {
       const n = puzzle.size;
@@ -225,7 +181,6 @@ if (typeof module !== "undefined") {
     CELLS,
     ALL,
     HOUSES,
-    PEERS,
     bit,
     digits,
     onlyDigit,
