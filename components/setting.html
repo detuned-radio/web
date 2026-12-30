@@ -306,6 +306,9 @@
           if (!entry || entry.kind !== "user defined") continue;
           const lines = ruleLines(entry, gridSize);
           if (!lines.length) continue;
+          const lead = document.createElement("p");
+          lead.textContent = entry.lead;
+          rulesText.appendChild(lead);
           const extra = document.createElement("ul");
           for (const text of lines) addBullet(extra, text);
           rulesText.appendChild(extra);
