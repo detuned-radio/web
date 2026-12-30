@@ -249,10 +249,11 @@ const RULES_DB = {
       const finished = regionHouses(regions).filter((house) => house.length === size);
       return propagateHouses(board, houses(size, false).concat(finished), size);
     },
-    // Draw a border where neighbouring cells belong to different regions, and
-    // shade a region whose cell count is not the grid size. A cut-off group of
-    // unassigned cells with fewer than size cells is shaded red. A small number
-    // shows which region a cell belongs to.
+    // Draw a border where neighbouring cells belong to different regions.
+    // While drawing, a region of the right size is shaded green and any other
+    // region is shaded pink. A cut-off group of unassigned cells with fewer
+    // than size cells is shaded red. A small number shows which region a cell
+    // belongs to.
     draw(svg, puzzle) {
       const regions = puzzle.regions;
       if (!regions) return;
@@ -284,6 +285,7 @@ const RULES_DB = {
         counts.set(id, (counts.get(id) || 0) + 1);
       }
       const shade = svgEl("g", { fill: "#f4d6d6", stroke: "none" });
+      const complete = svgEl("g", { fill: "#b7e4c7", stroke: "none" });
       const enclosed = svgEl("g", { fill: "#f4a0a0", stroke: "none" });
       const seen = Array(regions.length).fill(false);
       for (let start = 0; start < regions.length; start++) {
@@ -334,13 +336,20 @@ const RULES_DB = {
             width: CELL,
             height: CELL,
           }));
+        } else if (puzzle.regionNumbers) {
+          complete.appendChild(svgEl("rect", {
+            x: PAD + c * CELL,
+            y: PAD + r * CELL,
+            width: CELL,
+            height: CELL,
+          }));
         }
         if (!puzzle.regionNumbers) continue;
         const label = svgEl("text", { x: PAD + c * CELL + 3, y: PAD + r * CELL + 13 });
         label.textContent = String(regions[i] + 1);
         marks.appendChild(label);
       }
-      svg.getElementById("cells").after(shade, enclosed, marks);
+      svg.getElementById("cells").after(shade, complete, enclosed, marks);
     },
   },
   "non-consecutive": {
@@ -581,6 +590,7 @@ const RULES_DB = {
           counts.set(id, (counts.get(id) || 0) + 1);
         }
         const shade = svgEl("g", { fill: "#f4d6d6", stroke: "none" });
+        const complete = svgEl("g", { fill: "#b7e4c7", stroke: "none" });
         const marks = svgEl("g", {
           fill: "#888",
           stroke: "none",
@@ -591,19 +601,18 @@ const RULES_DB = {
           if (regions[i] < 0) continue;
           const row = Math.floor(i / size);
           const col = i % size;
-          if (counts.get(regions[i]) !== size) {
-            shade.appendChild(svgEl("rect", {
-              x: PAD + col * CELL,
-              y: PAD + row * CELL,
-              width: CELL,
-              height: CELL,
-            }));
-          }
+          const group = counts.get(regions[i]) === size ? complete : shade;
+          group.appendChild(svgEl("rect", {
+            x: PAD + col * CELL,
+            y: PAD + row * CELL,
+            width: CELL,
+            height: CELL,
+          }));
           const label = svgEl("text", { x: PAD + col * CELL + 3, y: PAD + row * CELL + 13 });
           label.textContent = String(regions[i] + 1);
           marks.appendChild(label);
         }
-        svg.getElementById("cells").after(shade, marks);
+        svg.getElementById("cells").after(shade, complete, marks);
         return;
       }
       const g = markedRegionGroup();

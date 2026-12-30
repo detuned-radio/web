@@ -593,7 +593,7 @@
           "fill",
           getComputedStyle(document.documentElement).getPropertyValue("--cell-selected-background").trim()
         );
-        const shades = svg.querySelectorAll('g[fill="#ccc"], g[fill="#f4d6d6"], g[fill="#f4a0a0"]');
+        const shades = svg.querySelectorAll('g[fill="#ccc"], g[fill="#f4d6d6"], g[fill="#f4a0a0"], g[fill="#b7e4c7"]');
         const anchor = shades.length ? shades[shades.length - 1] : svg.getElementById("cells");
         anchor.after(highlight);
         overlay.parentNode.insertBefore(svg, overlay);
