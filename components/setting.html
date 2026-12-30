@@ -78,7 +78,12 @@
         background: var(--once-background);
       }
       .few { color: var(--determined-color); }
-      #status { margin: 0.6em 0; }
+      #status {
+        margin: 0.6em 0;
+        padding: 0.5em 0.7em;
+        border: 1px solid #000;
+        min-height: 1.2em;
+      }
     </style>
     <!-- rules.js first: solver.js and markup.js use its grid constants and RULES_DB.
          markup.js last: rule draw functions call CELL, PAD, and svgEl from markup.js. -->
@@ -203,16 +208,16 @@
         return TIME_CAP + " ms";
       }
 
-      // Status is a sentence for an incomplete search or a finished count.
-      // When the search finished, counts exist, the selected cell is empty,
-      // and that cell still has more than one candidate, replace the sentence
-      // with the solution count, "R1C7 candidates:", and one formatted line
-      // per candidate digit.
+      // Status is a plain English sentence for an incomplete search or a
+      // finished count. When the search finished, counts exist, the selected
+      // cell is empty, and that cell still has more than one candidate, replace
+      // the sentence with the solution count, the selected cell in words, and
+      // one formatted line per candidate digit.
       function showStatus() {
         const status = document.getElementById("status");
         status.replaceChildren();
         if (analysing && !analysisSupported()) {
-          status.textContent = "Solution analysis is only available for 9×9 Classic.";
+          status.textContent = "Solution analysis is only available for 9 by 9 Classic.";
           return;
         }
         if (!analysis) {
@@ -227,13 +232,13 @@
           const countLine = document.createElement("div");
           countLine.textContent =
             analysis.solutionCount === 1
-              ? "1 Solution"
-              : analysis.solutionCount + " Solutions";
+              ? "There is 1 solution."
+              : "There are " + analysis.solutionCount + " solutions.";
           status.appendChild(countLine);
           const row = Math.floor(selected / SIZE) + 1;
           const col = (selected % SIZE) + 1;
           const heading = document.createElement("div");
-          heading.textContent = "R" + row + "C" + col + " candidates:";
+          heading.textContent = "Candidates for row " + row + ", column " + col + ":";
           status.appendChild(heading);
           for (const d of analysis.candidates[selected]) {
             const n = analysis.counts[selected][d];
@@ -243,7 +248,7 @@
             if (n === 1) digit.className = "once";
             else if (n >= 2 && n <= 10) digit.className = "few";
             const word = n === 1 ? "solution" : "solutions";
-            line.append(digit, " [x" + n + " " + word + "]");
+            line.append(digit, " appears in " + n + " " + word + ".");
             status.appendChild(line);
           }
           return;
@@ -254,25 +259,25 @@
           const hitCountCap = analysis.solutionCount >= COUNT_CAP;
           const timeText = timeCapPhrase();
           if (analysis.timedOut && hitCountCap) {
-            text = "Analysis incomplete. Stopped after finding " + COUNT_CAP +
-              " solutions, and the search also timed out after " + timeText +
+            text = "The search is incomplete. It stopped after finding " + COUNT_CAP +
+              " solutions, and it also timed out after " + timeText +
               ". There may be more.";
           } else if (analysis.timedOut && analysis.solutionCount === 0) {
-            text = "Analysis incomplete. Timed out after " + timeText +
+            text = "The search is incomplete. It timed out after " + timeText +
               " before finding a solution. This does not mean there is no solution.";
           } else if (analysis.timedOut) {
-            text = "Analysis incomplete. Timed out after " + timeText +
+            text = "The search is incomplete. It timed out after " + timeText +
               " after finding " + analysis.solutionCount + " solutions. There may be more.";
           } else {
-            text = "Analysis incomplete. Stopped after finding " + COUNT_CAP +
+            text = "The search is incomplete. It stopped after finding " + COUNT_CAP +
               " solutions. There may be more.";
           }
         } else if (analysis.solutionCount === 0) {
-          text = "No solution.";
+          text = "There is no solution.";
         } else if (analysis.solutionCount === 1) {
-          text = "1 solution.";
+          text = "There is 1 solution.";
         } else {
-          text = analysis.solutionCount + " solutions.";
+          text = "There are " + analysis.solutionCount + " solutions.";
         }
         status.textContent = text;
       }
