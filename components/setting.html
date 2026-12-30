@@ -190,17 +190,10 @@
         render();
       }
 
-      // Beside the Turn on solution analysis checkbox: last analyse() cost as
-      // [x iterations, t ms]. Empty when that checkbox is off, or when the
-      // setup is not 9×9 Classic.
-      function showAnalyseCost() {
-        const cost = document.getElementById("analyse-cost");
-        if (!analysing || !analysis) {
-          cost.textContent = "";
-          return;
-        }
+      // Last analyse() cost as [x iterations, t ms].
+      function analyseCostPhrase() {
         const word = analysis.iterations === 1 ? "iteration" : "iterations";
-        cost.textContent = "[" + analysis.iterations + " " + word + ", " + analysis.ms + " ms]";
+        return "[" + analysis.iterations + " " + word + ", " + analysis.ms + " ms]";
       }
 
       // TIME_CAP is milliseconds. Whole seconds read as "1 second" or "2 seconds".
@@ -213,16 +206,17 @@
       }
 
       // Status layout:
-      //   [incomplete-search sentence, only when the search stopped early]
+      //   [search cost, plus incomplete-search details when the search stopped early]
       //   Solution Count: [message]
       //   Candidates for RxCy are:
       //   [bulleted candidate lines]
-      // The top line is only for a timeout, the 10000-solution cap, or both.
-      // A finished count of 0 is a solution count, not an error. The
-      // unsupported-setup sentence stays visible above the count line.
-      // Candidate lines appear only when the search finished, counts exist,
-      // the selected cell is empty, and that cell still has more than one
-      // candidate.
+      // When analysis is off, there is no cost line. When the setup is not
+      // 9×9 Classic, the top line is the unsupported-setup sentence and no
+      // cost is invented. A timeout, the 10000-solution cap, or both add the
+      // existing plain-English details on the cost line, and Solution Count
+      // is n/a. A finished count of 0 is a solution count. Candidate lines
+      // appear only when the search finished, counts exist, the selected cell
+      // is empty, and that cell still has more than one candidate.
       function addStatusLine(status, text) {
         const line = document.createElement("div");
         line.textContent = text;
@@ -243,25 +237,30 @@
         if (analysing && !analysisSupported()) {
           lead = "Solution analysis is only available for 9 by 9 Classic.";
         } else if (analysis) {
-          countMessage = solutionCountPhrase(analysis.solutionCount);
+          lead = analyseCostPhrase();
           if (analysis.capped) {
             // Incomplete search: say whether TIME_CAP, COUNT_CAP, or both stopped it.
             const hitCountCap = analysis.solutionCount >= COUNT_CAP;
             const timeText = timeCapPhrase();
+            let details;
             if (analysis.timedOut && hitCountCap) {
-              lead = "The search is incomplete. It stopped after finding " + COUNT_CAP +
+              details = "The search is incomplete. It stopped after finding " + COUNT_CAP +
                 " solutions, and it also timed out after " + timeText +
                 ". There may be more.";
             } else if (analysis.timedOut && analysis.solutionCount === 0) {
-              lead = "The search is incomplete. It timed out after " + timeText +
+              details = "The search is incomplete. It timed out after " + timeText +
                 " before finding a solution. This does not mean there is no solution.";
             } else if (analysis.timedOut) {
-              lead = "The search is incomplete. It timed out after " + timeText +
+              details = "The search is incomplete. It timed out after " + timeText +
                 " after finding " + analysis.solutionCount + " solutions. There may be more.";
             } else {
-              lead = "The search is incomplete. It stopped after finding " + COUNT_CAP +
+              details = "The search is incomplete. It stopped after finding " + COUNT_CAP +
                 " solutions. There may be more.";
             }
+            lead = lead + " " + details;
+            countMessage = "n/a";
+          } else {
+            countMessage = solutionCountPhrase(analysis.solutionCount);
           }
         }
 
@@ -289,8 +288,7 @@
           digit.textContent = d;
           if (n === 1) digit.className = "once";
           else if (n >= 2 && n <= 10) digit.className = "few";
-          const word = n === 1 ? "solution" : "solutions";
-          item.append(digit, " appears in " + n + " " + word + ".");
+          item.append(digit, " x" + n + " solutions");
           list.appendChild(item);
         }
         status.appendChild(list);
@@ -332,7 +330,6 @@
             cell.appendChild(marks);
           }
         }
-        showAnalyseCost();
         showStatus();
         const area = svg.getElementById("cells");
         const size = area.width.baseVal.value / SIZE;
@@ -351,7 +348,6 @@
       function clearAnalysis() {
         analysis = null;
         document.getElementById("status").replaceChildren();
-        document.getElementById("analyse-cost").textContent = "";
       }
 
       // Re-run analysis only while the Turn on solution analysis checkbox is
@@ -459,8 +455,7 @@
         });
 
         // Turn on solution analysis checked: run analyse and show candidates,
-        // determined digits, the status lines, and the search cost beside the
-        // checkbox.
+        // determined digits, and the status lines.
         // Unchecked: clear that overlay and leave only the givens.
         document.getElementById("analyse").addEventListener("change", (event) => {
           analysing = event.target.checked;
@@ -525,7 +520,6 @@
     </div>
     <p>
       <label><input type="checkbox" id="analyse"> Turn on solution analysis</label>
-      <span id="analyse-cost"></span>
     </p>
     <div id="status"></div>
     <p>Rules:</p>
