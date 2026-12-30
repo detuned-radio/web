@@ -183,15 +183,16 @@
           status.textContent = "";
           return;
         }
-        const count = analysis.capped
-          ? analysis.solutionCount + "+"
-          : String(analysis.solutionCount);
-        let text =
-          analysis.solutionCount === 0
-            ? "No solution"
-            : analysis.solutionCount === 1
-              ? "1 solution"
-              : count + " solutions";
+        let text;
+        if (analysis.solutionCount === 0) {
+          text = analysis.capped ? "Search stopped after 1s" : "No solution";
+        } else if (analysis.capped) {
+          text = analysis.solutionCount + "+ solutions";
+        } else if (analysis.solutionCount === 1) {
+          text = "1 solution";
+        } else {
+          text = analysis.solutionCount + " solutions";
+        }
         if (analysis.counts && !givens[selected] && analysis.candidates[selected].length > 1) {
           const row = Math.floor(selected / SIZE) + 1;
           const col = (selected % SIZE) + 1;
