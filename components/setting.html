@@ -223,17 +223,19 @@
       }
 
       // Status layout:
-      //   Results: [search cost, plus incomplete-search details when the search stopped early]
+      //   Results: Complete [search cost]
+      //   or Results: Incomplete [error message] [search cost]
       //   Solution Count: [message]
       //   Candidates for RxCy are:
       //   [bulleted candidate lines]
-      // When analysis is off, there is no cost line. When the setup is not
+      // When analysis is off, there is no Results line. When the setup is not
       // 9×9 Classic, the top line is the unsupported-setup sentence and no
-      // cost is invented. A timeout, the 10000-solution cap, or both add the
-      // existing plain-English details on the cost line, and Solution Count
-      // is n/a. A finished count of 0 is a solution count. Candidate lines
-      // appear only when the search finished, counts exist, the selected cell
-      // is empty, and that cell still has more than one candidate.
+      // cost is invented. A timeout, the 10000-solution cap, or both use the
+      // existing plain-English details as the error message, and Solution
+      // Count is n/a. A finished count of 0 is a solution count. Candidate
+      // lines appear only when the search finished, counts exist, the
+      // selected cell is empty, and that cell still has more than one
+      // candidate.
       function addStatusLine(status, text) {
         const line = document.createElement("div");
         line.textContent = text;
@@ -254,7 +256,6 @@
         if (analysing && !analysisSupported()) {
           lead = "Solution analysis is only available for 9 by 9 Classic.";
         } else if (analysis) {
-          lead = "Results: " + analyseCostPhrase();
           if (analysis.capped) {
             // Incomplete search: say whether TIME_CAP, COUNT_CAP, or both stopped it.
             const hitCountCap = analysis.solutionCount >= COUNT_CAP;
@@ -274,9 +275,10 @@
               details = "The search is incomplete. It stopped after finding " + COUNT_CAP +
                 " solutions. There may be more.";
             }
-            lead = lead + " " + details;
+            lead = "Results: Incomplete " + details + " " + analyseCostPhrase();
             countMessage = "n/a";
           } else {
+            lead = "Results: Complete " + analyseCostPhrase();
             countMessage = solutionCountPhrase(analysis.solutionCount);
           }
         }
