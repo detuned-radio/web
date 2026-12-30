@@ -19,6 +19,7 @@
         align-items: flex-start;
         gap: 1.5em;
       }
+      .board-column p { margin: 0.6em 0 0; }
       .board {
         position: relative;
         display: inline-block;
@@ -82,7 +83,8 @@
     <script src="solver.js"></script>
     <script src="markup.js"></script>
     <script>
-      // Default givens: CELLS digits, 0 meaning empty.
+      // Placeholder givens: CELLS digits, 0 meaning empty. These are the saved
+      // givens until Save current givens overwrites them.
       const SAMPLE = [
         0, 0, 0, 6, 0, 0, 5, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -95,12 +97,15 @@
         0, 0, 1, 0, 0, 3, 0, 0, 0,
       ];
 
-      // Page state. givens are the digits on the grid. gridSize and region are
-      // the Grid Set-up choices. rules are the applied constraints: classic when
-      // the setup is 9×9 Classic, plus any extra constraints that are checked.
-      // analysis is the last analyse() result, or null when Analyse is off or
-      // the setup is not supported.
+      // Page state. givens are the digits on the grid. savedGivens are the
+      // digits Reset to saved restores; they start as the placeholder and live
+      // only for this page session. gridSize and region are the Grid Set-up
+      // choices. rules are the applied constraints: classic when the setup is
+      // 9×9 Classic, plus any extra constraints that are checked. analysis is
+      // the last analyse() result, or null when Analyse is off or the setup is
+      // not supported.
       const givens = SAMPLE.slice();
+      const savedGivens = SAMPLE.slice();
       const cells = [];
       let overlay;
       let selected = 0;
@@ -241,7 +246,15 @@
         status.textContent = text;
       }
 
+      // Count cells whose given is not 0. One given reads as "1 given".
+      function showGivenCount() {
+        const count = givens.filter((n) => n !== 0).length;
+        document.getElementById("given-count").textContent =
+          count === 1 ? "1 given" : count + " givens";
+      }
+
       function render() {
+        showGivenCount();
         for (let i = 0; i < CELLS; i++) {
           const cell = cells[i];
           cell.classList.toggle("determined", false);
@@ -409,19 +422,16 @@
           box.addEventListener("change", setSetup);
         }
 
-        document.getElementById("reset").addEventListener("click", () => {
-          for (let i = 0; i < CELLS; i++) givens[i] = SAMPLE[i];
-          gridSize = 9;
-          region = "classic";
-          rules = [{ type: "classic" }];
-          analysing = false;
-          document.querySelector('input[name="size"][value="9"]').checked = true;
-          document.querySelector('input[name="region"][value="classic"]').checked = true;
-          document.getElementById("analyse").checked = false;
-          clearAnalysis();
-          showSetupNote();
-          drawBoard();
-          showRules();
+        // Save and Reset to saved change the digits only. Grid Set-up, extra
+        // constraints, and the Analyse checkbox stay as they are. If Analyse
+        // is on, re-run analysis after the digits change.
+        document.getElementById("save-givens").addEventListener("click", () => {
+          for (let i = 0; i < CELLS; i++) savedGivens[i] = givens[i];
+        });
+
+        document.getElementById("reset-saved").addEventListener("click", () => {
+          for (let i = 0; i < CELLS; i++) givens[i] = savedGivens[i];
+          maybeAnalyse();
           render();
         });
 
@@ -434,8 +444,15 @@
   </head>
   <body>
     <div class="workspace">
-      <div class="board">
-        <div class="cells" id="cells"></div>
+      <div class="board-column">
+        <div class="board">
+          <div class="cells" id="cells"></div>
+        </div>
+        <p>
+          <span id="given-count">12 givens</span>
+          <button type="button" id="save-givens">Save current givens</button>
+          <button type="button" id="reset-saved">Reset to saved</button>
+        </p>
       </div>
       <div class="constraints">
         <p>Grid Set-up</p>
@@ -453,12 +470,11 @@
         <div id="constraints"></div>
       </div>
     </div>
-    <div id="rules"></div>
     <p>
       <label><input type="checkbox" id="analyse"> Analyse</label>
       <span id="analyse-cost"></span>
-      <button type="button" id="reset">Reset</button>
     </p>
     <p id="status"></p>
+    <div id="rules"></div>
   </body>
 </html>
