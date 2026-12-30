@@ -46,6 +46,7 @@
       }
       .constraints p { margin: 0.4em 0; }
       .constraints label { display: block; }
+      .constraints .sizes label { display: inline; margin-right: 0.6em; }
       .board svg {
         display: block;
         pointer-events: none;
@@ -625,10 +626,12 @@
         <p>Grid Set-up</p>
         <div id="setup">
           <p>Size</p>
-          <label><input type="radio" name="size" value="6"> 6x6</label>
-          <label><input type="radio" name="size" value="7"> 7x7</label>
-          <label><input type="radio" name="size" value="8"> 8x8</label>
-          <label><input type="radio" name="size" value="9" checked> 9x9</label>
+          <p class="sizes">
+            <label><input type="radio" name="size" value="6"> 6x6</label>
+            <label><input type="radio" name="size" value="7"> 7x7</label>
+            <label><input type="radio" name="size" value="8"> 8x8</label>
+            <label><input type="radio" name="size" value="9" checked> 9x9</label>
+          </p>
           <p>Regions</p>
           <label><input type="radio" name="region" value="classic" checked> Classic</label>
           <label><input type="radio" name="region" value="irregular"> Irregular</label>
