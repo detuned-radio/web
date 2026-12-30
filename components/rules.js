@@ -253,6 +253,34 @@ function regionBullet(size, region) {
 // solve(board) narrows candidates in place and returns false on contradiction.
 // draw(svg, puzzle, rule) is optional and adds that constraint's marks to the SVG.
 
+// One region id per cell. -1 means the cell is not in a region yet.
+// Region ids are not limited to 0..size-1, so a later surplus or deficit
+// region can use the same mapping.
+function emptyRegions(size) {
+  return Array(size * size).fill(-1);
+}
+
+// Cells grouped by region id. Unassigned cells are left out.
+function regionHouses(regions) {
+  const groups = new Map();
+  for (let i = 0; i < regions.length; i++) {
+    const id = regions[i];
+    if (id < 0) continue;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(i);
+  }
+  return [...groups.values()];
+}
+
+// True when every cell has a region and each region has exactly size cells.
+// Surplus and deficit regions are not accepted yet.
+function regionsComplete(regions, size) {
+  if (!regions || regions.length !== size * size) return false;
+  if (regions.some((id) => id < 0)) return false;
+  const houses = regionHouses(regions);
+  return houses.length === size && houses.every((house) => house.length === size);
+}
+
 // The four Windoku windows on a 9×9 grid: rows and columns 2-4 and 6-8.
 function windokuWindows() {
   const windows = [];
@@ -296,10 +324,43 @@ const RULES_DB = {
   },
   irregular: {
     wording: regionBullet,
-    // Rows and columns only until irregular region shapes are defined.
-    solve(board) {
+    // Rows and columns, plus each finished region of exactly size cells.
+    // A region of another length is left alone until surplus and deficit
+    // rules are defined. propagateHouses would treat those lengths wrongly.
+    solve(board, rule) {
       const size = Math.sqrt(board.length);
-      return propagateHouses(board, houses(size, false), size);
+      const regions = rule && rule.regions ? rule.regions : [];
+      const finished = regionHouses(regions).filter((house) => house.length === size);
+      return propagateHouses(board, houses(size, false).concat(finished), size);
+    },
+    // Draw a thick segment on each edge between different regions. The square
+    // grid stays underneath, so a border is one thick segment, not a second
+    // full grid line. An unassigned cell borders any assigned neighbour.
+    draw(svg, puzzle) {
+      const regions = puzzle.regions;
+      if (!regions) return;
+      const n = puzzle.size;
+      const thick = svg.querySelector("g").querySelectorAll(":scope > g")[1];
+      function different(a, b) {
+        return regions[a] !== regions[b] && (regions[a] >= 0 || regions[b] >= 0);
+      }
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const i = r * n + c;
+          if (c + 1 < n && different(i, i + 1)) {
+            const x = PAD + (c + 1) * CELL;
+            thick.appendChild(svgEl("line", {
+              x1: x, y1: PAD + r * CELL, x2: x, y2: PAD + (r + 1) * CELL,
+            }));
+          }
+          if (r + 1 < n && different(i, i + n)) {
+            const y = PAD + (r + 1) * CELL;
+            thick.appendChild(svgEl("line", {
+              x1: PAD + c * CELL, y1: y, x2: PAD + (c + 1) * CELL, y2: y,
+            }));
+          }
+        }
+      }
     },
   },
   "non-consecutive": {
@@ -506,5 +567,8 @@ if (typeof module !== "undefined") {
     digits,
     onlyDigit,
     propagateHouses,
+    emptyRegions,
+    regionHouses,
+    regionsComplete,
   };
 }

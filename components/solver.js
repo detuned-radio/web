@@ -33,7 +33,7 @@ function applyRules(board, rules) {
       const entry = RULES_DB[rule.type];
       if (!entry) return false;
       // A placeholder with no solve() is listed but not defined yet.
-      if (entry.solve && !entry.solve(board)) return false;
+      if (entry.solve && !entry.solve(board, rule)) return false;
     }
   } while (snapshot.some((value, i) => value !== board[i]));
   return true;

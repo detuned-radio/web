@@ -69,3 +69,41 @@ function draw(puzzle) {
 
   return svg;
 }
+
+// Drag across cells to paint the current region. The page decides when painting
+// is on, which region id to paint, and what to do after each cell changes.
+// A drag does not also enter a given.
+function bindRegionPaint(overlay, api) {
+  let painting = false;
+
+  function cellIndex(node) {
+    const cell = node && node.closest ? node.closest(".cell") : null;
+    if (!cell || !overlay.contains(cell)) return -1;
+    return [...overlay.children].indexOf(cell);
+  }
+
+  overlay.addEventListener("pointerdown", (event) => {
+    if (!api.active()) return;
+    const index = cellIndex(event.target);
+    if (index < 0) return;
+    painting = true;
+    try { overlay.setPointerCapture(event.pointerId); } catch (error) {}
+    api.paint(index);
+    event.preventDefault();
+  });
+
+  overlay.addEventListener("pointermove", (event) => {
+    if (!painting || !api.active()) return;
+    const index = cellIndex(document.elementFromPoint(event.clientX, event.clientY));
+    if (index >= 0) api.paint(index);
+  });
+
+  function stop() {
+    if (!painting) return;
+    painting = false;
+    if (api.done) api.done();
+  }
+
+  overlay.addEventListener("pointerup", stop);
+  overlay.addEventListener("pointercancel", stop);
+}

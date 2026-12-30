@@ -53,6 +53,7 @@
       .constraints label { display: block; }
       .constraints .sizes label,
       .constraints .regions label { display: inline; margin-right: 0.6em; }
+      #region-tools[hidden] { display: none; }
       .board svg {
         display: block;
         pointer-events: none;
@@ -164,10 +165,21 @@
       let gridSize = 9;
       let region = "classic";
       let rules = [{ type: "classic" }];
+      // One region id per cell while Irregular is selected. -1 is unassigned.
+      let regions = emptyRegions(9);
+      const regionBoards = { 9: regions };
+      let paintId = 0;
+      let drawingRegions = false;
 
-      // The current puzzle: { size, givens, rules, region }.
+      // The current puzzle: { size, givens, rules, region, regions }.
       function puzzle() {
-        return { size: gridSize, givens: givens.slice(), rules: rules.slice(), region: region };
+        return {
+          size: gridSize,
+          givens: givens.slice(),
+          rules: rules.slice(),
+          region: region,
+          regions: regions.slice(),
+        };
       }
 
       function emptyBoard(size) {
@@ -179,14 +191,18 @@
         if (!savedBoards[size]) savedBoards[size] = emptyBoard(size);
         givens = boards[size];
         savedGivens = savedBoards[size];
+        if (!regionBoards[size]) regionBoards[size] = emptyRegions(size);
+        regions = regionBoards[size];
+        paintId = 0;
       }
 
       // Analysis runs for sizes 6-9, Classic or Irregular. Classic uses boxes
-      // when classicBoxes(size) is defined. 7×7 Classic and Irregular use rows
-      // and columns only.
+      // when classicBoxes(size) is defined. Irregular also needs every cell in
+      // a region of exactly size cells.
       function analysisSupported() {
-        return gridSize >= 6 && gridSize <= 9 &&
-          (region === "classic" || region === "irregular");
+        if (gridSize < 6 || gridSize > 9) return false;
+        if (region === "classic") return true;
+        return region === "irregular" && regionsComplete(regions, gridSize);
       }
 
       // Keep the current region applied while analysis is supported. Extra
@@ -198,7 +214,10 @@
           const entry = RULES_DB[rule.type];
           return !entry || !entry.size || entry.size === gridSize;
         });
-        rules = analysisSupported() ? [{ type: region }].concat(extras) : extras;
+        const current = region === "irregular"
+          ? { type: "irregular", regions: regions }
+          : { type: region };
+        rules = [current].concat(extras);
       }
 
       // Candidate marks use 3 columns so 6-9 digits fit the cell. 9×9 is 3×3.
@@ -345,7 +364,10 @@
 
         let lead = "";
         let countMessage = "";
-        if (analysing && !analysisSupported()) {
+        if (analysing && region === "irregular" && !regionsComplete(regions, gridSize)) {
+          lead = "The regions are unfinished. Each region needs exactly " +
+            gridSize + " cells before analysis can run.";
+        } else if (analysing && !analysisSupported()) {
           lead = "Solution analysis is only available for 9 by 9 Classic.";
         } else if (analysis) {
           if (analysis.capped) {
@@ -507,9 +529,41 @@
           selected = 0;
           buildCells();
         }
+        if (region !== "irregular") drawingRegions = false;
         syncRegionRule();
+        showRegionTools();
         alignOverlay();
         showRules();
+        maybeAnalyse();
+        render();
+      }
+
+      // Region painting controls. They appear only for Irregular.
+      function showRegionTools() {
+        const tools = document.getElementById("region-tools");
+        tools.hidden = region !== "irregular";
+        const draw = document.getElementById("draw-regions");
+        draw.checked = drawingRegions;
+        const ids = document.getElementById("region-ids");
+        ids.replaceChildren();
+        if (region !== "irregular") return;
+        for (let id = 0; id < gridSize; id++) {
+          const label = document.createElement("label");
+          const box = document.createElement("input");
+          box.type = "radio";
+          box.name = "paint-id";
+          box.checked = id === paintId;
+          box.addEventListener("change", () => { paintId = id; });
+          label.append(box, " " + (id + 1));
+          ids.appendChild(label);
+        }
+      }
+
+      function paintCell(index) {
+        if (regions[index] === paintId) return;
+        regions[index] = paintId;
+        syncRegionRule();
+        drawBoard();
         maybeAnalyse();
         render();
       }
@@ -542,6 +596,13 @@
       document.addEventListener("DOMContentLoaded", () => {
         overlay = document.getElementById("cells");
         buildCells();
+        bindRegionPaint(overlay, {
+          active: () => region === "irregular" && drawingRegions,
+          paint: paintCell,
+        });
+        document.getElementById("draw-regions").addEventListener("change", (event) => {
+          drawingRegions = event.target.checked;
+        });
 
         document.addEventListener("keydown", (event) => {
           if (event.key >= "1" && event.key <= String(gridSize)) {
@@ -601,6 +662,7 @@
 
         alignOverlay();
         showRules();
+        showRegionTools();
         select(SAMPLE.findIndex((n) => n === 0));
       });
     </script>
@@ -644,6 +706,10 @@
               <label><input type="radio" name="region" value="classic" checked> Classic</label>
               <label><input type="radio" name="region" value="irregular"> Irregular</label>
             </p>
+            <div id="region-tools" hidden>
+              <p><label><input type="checkbox" id="draw-regions"> Draw regions</label></p>
+              <p class="regions" id="region-ids"></p>
+            </div>
           </div>
           <div id="constraints"></div>
         </div>
