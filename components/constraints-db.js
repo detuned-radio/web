@@ -2,6 +2,8 @@
 // wording is the rules bullet. kind is optional: "global", "fixed", or "user defined".
 // A user-defined rule also has a lead, shown without a bullet: "For each" and
 // the decoration, then a colon. Its wording lines are the bullets under that lead.
+// where is "inside" when the mark sits on the grid, and "outside" when the
+// clue sits outside the grid. The list shows those as two subsections.
 // A fixed rule draws the same marks on every puzzle of its size. size, when
 // set, is the only grid width that rule applies to.
 // Classic and irregular have no kind. Grid Set-up chooses them, so they are
@@ -298,6 +300,7 @@ const RULES_DB = {
   },
   "extra region": {
     kind: "user defined",
+    where: "inside",
     lead: "For each shaded region:",
     wording: "Each number must also appear exactly once.",
     solve(board, rule) {
@@ -324,6 +327,7 @@ const RULES_DB = {
   },
   killer: {
     kind: "user defined",
+    where: "inside",
     lead: "For each marked cage:",
     wording: [
       "Numbers placed must sum to the total in its top-left.",
@@ -372,20 +376,22 @@ const RULES_DB = {
     },
   },
   // Placeholders. Listed under User defined, with no solve or draw yet.
-  arrow: { kind: "user defined" },
-  consecutive: { kind: "user defined" },
-  eliminate: { kind: "user defined" },
-  kropki: { kind: "user defined" },
-  "little killer": { kind: "user defined" },
-  "odd/even": { kind: "user defined" },
-  palindrome: { kind: "user defined" },
-  "point to next": { kind: "user defined" },
-  sandwich: { kind: "user defined" },
-  "search n": { kind: "user defined" },
-  skyscrapers: { kind: "user defined" },
-  thermo: { kind: "user defined" },
-  "x sums": { kind: "user defined" },
-  xv: { kind: "user defined" },
+  // where is "inside" when the mark sits on the grid, and "outside" when the
+  // clue sits outside the grid.
+  arrow: { kind: "user defined", where: "inside" },
+  consecutive: { kind: "user defined", where: "inside" },
+  eliminate: { kind: "user defined", where: "inside" },
+  kropki: { kind: "user defined", where: "inside" },
+  "little killer": { kind: "user defined", where: "outside" },
+  "odd/even": { kind: "user defined", where: "inside" },
+  palindrome: { kind: "user defined", where: "inside" },
+  "point to next": { kind: "user defined", where: "inside" },
+  sandwich: { kind: "user defined", where: "outside" },
+  "search n": { kind: "user defined", where: "outside" },
+  skyscrapers: { kind: "user defined", where: "outside" },
+  thermo: { kind: "user defined", where: "inside" },
+  "x sums": { kind: "user defined", where: "outside" },
+  xv: { kind: "user defined", where: "inside" },
 };
 
 if (typeof module !== "undefined") {

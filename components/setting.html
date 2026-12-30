@@ -360,11 +360,22 @@
             ? "User defined"
             : kind[0].toUpperCase() + kind.slice(1);
           constraints.appendChild(heading);
-          for (const type of Object.keys(RULES_DB).sort()) {
-            const entry = RULES_DB[type];
-            if (entry.kind !== kind || entry.size) continue;
-            if (entry.classic && (region !== "classic" || !classicBoxes(gridSize))) continue;
-            addConstraint(type);
+          // User defined splits into marks on the grid and clues outside it.
+          const sections = kind === "user defined" ? ["inside", "outside"] : [null];
+          for (const where of sections) {
+            if (where) {
+              const sub = document.createElement("p");
+              sub.className = "heading";
+              sub.textContent = where === "inside" ? "Inside grid" : "Outside grid";
+              constraints.appendChild(sub);
+            }
+            for (const type of Object.keys(RULES_DB).sort()) {
+              const entry = RULES_DB[type];
+              if (entry.kind !== kind || entry.size) continue;
+              if (where && entry.where !== where) continue;
+              if (entry.classic && (region !== "classic" || !classicBoxes(gridSize))) continue;
+              addConstraint(type);
+            }
           }
           // Argyle and Windoku apply only on 9×9, so they sit in their own group.
           if (kind !== "fixed" || gridSize !== 9) continue;
