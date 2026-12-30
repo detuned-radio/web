@@ -632,6 +632,7 @@
         if (!settingTotals) return false;
         const id = selectedCage();
         if (id < 0) return true;
+        if (digit === 0 && !totalDigits) return true;
         const range = cageRange(id);
         const next = totalDigits + String(digit);
         const value = Number(next);
@@ -800,7 +801,7 @@
         document.getElementById("confirm-killer-totals").addEventListener("click", confirmTotals);
 
         document.addEventListener("keydown", (event) => {
-          if (event.key >= "1" && event.key <= "9" && typeTotal(Number(event.key))) {
+          if (event.key >= "0" && event.key <= "9" && typeTotal(Number(event.key))) {
             event.preventDefault();
           } else if (event.key >= "1" && event.key <= String(gridSize)) {
             totalDigits = "";
@@ -808,7 +809,8 @@
             event.preventDefault();
           } else if (event.key === "Enter" && commitTotal()) {
             event.preventDefault();
-          } else if (event.key === "Backspace" || event.key === "Delete" || event.key === "0") {
+          } else if (event.key === "Backspace" || event.key === "Delete" ||
+              (event.key === "0" && !settingTotals)) {
             if (!clearTotal()) place(0);
             event.preventDefault();
           } else if (event.key === "ArrowLeft") {
