@@ -234,6 +234,7 @@
         const extras = rules.filter((rule) => {
           if (rule.type === "classic" || rule.type === "irregular") return false;
           const entry = RULES_DB[rule.type];
+          if (entry && entry.classic && (region !== "classic" || !classicBoxes(gridSize))) return false;
           return !entry || !entry.size || entry.size === gridSize;
         }).map((rule) => {
           if (rule.type === "extra region") {
@@ -358,6 +359,7 @@
           for (const type of Object.keys(RULES_DB)) {
             const entry = RULES_DB[type];
             if (entry.kind !== kind || entry.size) continue;
+            if (entry.classic && (region !== "classic" || !classicBoxes(gridSize))) continue;
             addConstraint(type);
           }
           // Argyle and Windoku apply only on 9×9, so they sit in their own group.

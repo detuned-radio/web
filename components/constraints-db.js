@@ -47,6 +47,70 @@ function windokuWindows() {
   }
   return windows;
 }
+
+// 1 when every remaining digit is odd, 0 when every remaining digit is even,
+// and -1 when both parities are still possible.
+function onlyParity(mask, size) {
+  let odd = false;
+  let even = false;
+  for (const digit of digits(mask, size)) {
+    if (digit % 2) odd = true;
+    else even = true;
+  }
+  if (odd && even) return -1;
+  return odd ? 1 : 0;
+}
+
+// Every 2×2 group must contain both an odd digit and an even digit. When the
+// other three cells can only be one parity, the last cell cannot use that parity.
+function propagateQuadro(board, size) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let row = 0; row < size - 1; row++) {
+      for (let col = 0; col < size - 1; col++) {
+        const cells = [
+          row * size + col,
+          row * size + col + 1,
+          (row + 1) * size + col,
+          (row + 1) * size + col + 1,
+        ];
+        for (const cell of cells) if (board[cell] === 0) return false;
+        for (let k = 0; k < 4; k++) {
+          const others = cells.filter((_, i) => i !== k);
+          const parity = onlyParity(board[others[0]], size);
+          if (parity < 0 || others.some((i) => onlyParity(board[i], size) !== parity)) continue;
+          for (let digit = 1; digit <= size; digit++) {
+            if ((digit % 2 ? 1 : 0) !== parity) continue;
+            const dropped = dropDigit(board, cells[k], digit, size);
+            if (dropped < 0) return false;
+            if (dropped) changed = true;
+          }
+        }
+      }
+    }
+  }
+  return true;
+}
+
+// Cells that share a position inside the classic boxes. 7×7 has no classic boxes.
+function disjointGroups(size) {
+  const box = classicBoxes(size);
+  if (!box) return [];
+  const groups = [];
+  for (let row = 0; row < box.rows; row++) {
+    for (let col = 0; col < box.cols; col++) {
+      const group = [];
+      for (let boxRow = 0; boxRow < size; boxRow += box.rows) {
+        for (let boxCol = 0; boxCol < size; boxCol += box.cols) {
+          group.push((boxRow + row) * size + boxCol + col);
+        }
+      }
+      groups.push(group);
+    }
+  }
+  return groups;
+}
 const RULES_DB = {
   classic: {
     wording: regionBullet,
@@ -151,6 +215,24 @@ const RULES_DB = {
     wording: "Numbers placed in cells that meet diagonally at a point must be different.",
     solve(board) {
       return propagateRelated(board, Math.sqrt(board.length), CORNER, "different");
+    },
+  },
+  quadro: {
+    kind: "global",
+    wording: "Numbers placed in any 2×2 group of cells must not be all odd or all even.",
+    solve(board) {
+      return propagateQuadro(board, Math.sqrt(board.length));
+    },
+  },
+  "disjoint groups": {
+    kind: "global",
+    classic: true,
+    wording: "Each group of cells in the same position in the classic boxes contains each number exactly once.",
+    solve(board) {
+      const size = Math.sqrt(board.length);
+      const groups = disjointGroups(size);
+      if (!groups.length) return true;
+      return propagateHouses(board, groups, size);
     },
   },
   diagonal: {
