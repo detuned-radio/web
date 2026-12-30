@@ -9,6 +9,7 @@ function createRegionEditor(api) {
       regions: emptyRegions(size),
       active: 0,
       confirmed: false,
+      totalsConfirmed: false,
       auto: -1,
       totals: {},
     };
@@ -74,6 +75,9 @@ function createRegionEditor(api) {
     userTools("extra").hidden = !api.extra() || (drawingRegions && kind !== "extra");
     userTools("killer").hidden = !api.killer() || (drawingRegions && kind !== "killer");
     hint.hidden = !drawingRegions;
+    hint.textContent = kind === "killer"
+      ? "Drag across empty cells to draw a cage. Drag from a cage to add cells. Drag within a cage to take cells out."
+      : "Drag across empty cells to fill a region. Drag from empty cells into a region to take cells out. Drag from a region to change it.";
     br.hidden = !drawingRegions;
     confirm.hidden = !drawingRegions;
     confirm.disabled = !board || !ready(board);
@@ -81,8 +85,10 @@ function createRegionEditor(api) {
     document.getElementById("edit-regions").hidden = !(api.irregular() && !drawingRegions);
     document.getElementById("edit-extra-regions").hidden = !(api.extra() && !drawingRegions);
     document.getElementById("remove-extra-regions").hidden = !(api.extra() && !drawingRegions);
-    document.getElementById("edit-killer-cages").hidden = !(api.killer() && !drawingRegions);
-    document.getElementById("remove-killer-cages").hidden = !(api.killer() && !drawingRegions);
+    // Edit and Remove wait until the cages and their totals are both confirmed.
+    const killerDone = api.killer() && !drawingRegions && store("killer", api.size()).totalsConfirmed;
+    document.getElementById("edit-killer-cages").hidden = !killerDone;
+    document.getElementById("remove-killer-cages").hidden = !killerDone;
     document.getElementById("analyse").closest("p").hidden = drawingRegions;
   }
 
@@ -159,13 +165,16 @@ function createRegionEditor(api) {
     const board = current();
     if (!board || !ready(board)) return;
     board.confirmed = true;
+    if (kind === "killer") board.totalsConfirmed = false;
     drawingRegions = false;
     show();
     api.onConfirm();
   }
 
   function edit(name) {
-    store(name, api.size()).confirmed = false;
+    const board = store(name, api.size());
+    board.confirmed = false;
+    board.totalsConfirmed = false;
     show();
     api.onEdit();
   }
@@ -302,6 +311,13 @@ function createRegionEditor(api) {
     killerRegions: () => store("killer", api.size()).regions.slice(),
     killerTotals: () => ({ ...store("killer", api.size()).totals }),
     killerConfirmed: () => api.killer() && store("killer", api.size()).confirmed,
+    killerTotalsConfirmed: () => api.killer() && store("killer", api.size()).totalsConfirmed,
+    confirmKillerTotals: () => {
+      store("killer", api.size()).totalsConfirmed = true;
+    },
+    reopenKillerTotals: () => {
+      store("killer", api.size()).totalsConfirmed = false;
+    },
     setKillerTotal: setTotal,
     drawing: () => drawingRegions,
     drawingExtra: () => drawingRegions && kind === "extra",

@@ -325,6 +325,7 @@
             showRules();
             maybeAnalyse();
             render();
+            syncTotalsStep();
           });
           label.append(box, " " + type);
           constraints.appendChild(label);
@@ -375,7 +376,7 @@
         if (withRules) showRules();
         maybeAnalyse();
         render();
-        showKillerTotals();
+        syncTotalsStep();
       }
 
       function setRules(next) {
@@ -592,6 +593,7 @@
       }
 
       function place(n) {
+        if (regionEditor.drawing() || settingTotals) return;
         givens[selected] = n;
         maybeAnalyse();
         render();
@@ -624,9 +626,27 @@
 
       function beginTotals() {
         if (regionEditor.drawing() || !regionEditor.killerConfirmed()) return;
+        regionEditor.reopenKillerTotals();
         settingTotals = true;
         totalDigits = "";
         analysis = null;
+        const regions = regionEditor.killerRegions();
+        const houses = regionHouses(regions);
+        if (houses.length) selected = cageLabelCell(houses[0], gridSize);
+      }
+
+      // Cages confirmed, totals not yet confirmed: stay in the totals step.
+      // Otherwise leave it, so givens can be placed again.
+      function syncTotalsStep() {
+        const pending = regionEditor.killerConfirmed() &&
+          !regionEditor.drawing() &&
+          !regionEditor.killerTotalsConfirmed();
+        if (pending && !settingTotals) beginTotals();
+        if (!pending) {
+          settingTotals = false;
+          totalDigits = "";
+        }
+        showKillerTotals();
       }
 
       function typeTotal(digit) {
@@ -664,6 +684,8 @@
         if (!settingTotals) return;
         commitTotal();
         if (!cagesReady(regionEditor.killerRegions(), regionEditor.killerTotals(), gridSize)) return;
+        regionEditor.confirmKillerTotals();
+        regionEditor.show();
         settingTotals = false;
         totalDigits = "";
         refresh(false);
@@ -684,15 +706,19 @@
         const hint = document.getElementById("killer-hint");
         const setTotals = document.getElementById("set-killer-totals");
         const confirm = document.getElementById("confirm-killer-totals");
-        const confirmed = regionEditor.killerConfirmed() && !regionEditor.drawing();
+        const done = regionEditor.killerTotalsConfirmed() && !regionEditor.drawing();
         hint.hidden = !settingTotals;
-        setTotals.hidden = !confirmed || settingTotals;
+        hint.textContent = "Click a cage and type its total. Confirm totals when every cage has one.";
+        setTotals.hidden = !done || settingTotals;
         confirm.hidden = !settingTotals;
         confirm.disabled = !cagesReady(
           regionEditor.killerRegions(), regionEditor.killerTotals(), gridSize);
         if (settingTotals) tools.hidden = false;
-        document.getElementById("analyse").closest("p").hidden =
-          regionEditor.drawing() || settingTotals;
+        const paused = regionEditor.drawing() || settingTotals;
+        document.getElementById("analyse").closest("p").hidden = paused;
+        for (const id of ["save-givens", "reset-saved", "clear-givens"]) {
+          document.getElementById(id).disabled = paused;
+        }
       }
 
       function buildCells() {
@@ -727,6 +753,7 @@
         showRules();
         maybeAnalyse();
         render();
+        syncTotalsStep();
       }
 
       function drawBoard() {
@@ -772,7 +799,6 @@
             syncRegionRule();
             if (regionEditor.killerConfirmed()) beginTotals();
             refresh(true);
-            showKillerTotals();
           },
           onEdit: () => {
             settingTotals = false;
@@ -781,7 +807,7 @@
             drawBoard();
             showRules();
             render();
-            showKillerTotals();
+            syncTotalsStep();
           },
           onRemove: (name) => {
             const type = name === "killer" ? "killer" : "extra region";
@@ -791,13 +817,13 @@
             settingTotals = false;
             totalDigits = "";
             refresh(true);
-            showKillerTotals();
           },
         });
         regionEditor.bind(overlay);
         regionEditor.show();
         document.getElementById("set-killer-totals").addEventListener("click", () => {
           beginTotals();
+          regionEditor.show();
           refresh(false);
         });
         document.getElementById("confirm-killer-totals").addEventListener("click", confirmTotals);
@@ -865,7 +891,7 @@
 
         alignOverlay();
         showRules();
-        showKillerTotals();
+        syncTotalsStep();
         select(SAMPLE.findIndex((n) => n === 0));
       });
     </script>
