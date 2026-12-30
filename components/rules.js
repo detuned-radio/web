@@ -181,20 +181,47 @@ function regionHouses(regions) {
   return [...groups.values()];
 }
 
-// True when each region has exactly size cells. A later surplus or deficit
-// region will be allowed to differ from that length.
+// True when every cell in the region shares an edge with the rest of it.
+// Cells that meet only at a corner are not connected.
+function regionConnected(cells, size) {
+  if (!cells.length) return false;
+  const inside = new Set(cells);
+  const seen = new Set([cells[0]]);
+  const stack = [cells[0]];
+  while (stack.length) {
+    const i = stack.pop();
+    const row = Math.floor(i / size);
+    const col = i % size;
+    const next = [];
+    if (col > 0) next.push(i - 1);
+    if (col + 1 < size) next.push(i + 1);
+    if (row > 0) next.push(i - size);
+    if (row + 1 < size) next.push(i + size);
+    for (const j of next) {
+      if (!inside.has(j) || seen.has(j)) continue;
+      seen.add(j);
+      stack.push(j);
+    }
+  }
+  return seen.size === cells.length;
+}
+
+// True when each region has exactly size cells and is edge-connected.
+// A later surplus or deficit region will be allowed to differ from that length.
 function regionsComplete(regions, size) {
   if (!regions || regions.length !== size * size) return false;
   if (regions.some((id) => id < 0)) return false;
-  return regionHouses(regions).every((house) => house.length === size);
+  return regionHouses(regions).every((house) =>
+    house.length === size && regionConnected(house, size));
 }
 
 // Extra regions do not cover the grid. Each drawn region still needs exactly
-// size cells, and at least one region must be drawn.
+// size cells, edge-connected, and at least one region must be drawn.
 function extraRegionsReady(regions, size) {
   if (!regions || regions.length !== size * size) return false;
   const houses = regionHouses(regions);
-  return houses.length > 0 && houses.every((house) => house.length === size);
+  return houses.length > 0 && houses.every((house) =>
+    house.length === size && regionConnected(house, size));
 }
 
 // The four Windoku windows on a 9×9 grid: rows and columns 2-4 and 6-8.
@@ -284,6 +311,10 @@ const RULES_DB = {
         if (id < 0) continue;
         counts.set(id, (counts.get(id) || 0) + 1);
       }
+      const connected = new Set();
+      for (const house of regionHouses(regions)) {
+        if (regionConnected(house, n)) connected.add(regions[house[0]]);
+      }
       const shade = svgEl("g", { fill: "#f4d6d6", stroke: "none" });
       const complete = svgEl("g", { fill: "#b7e4c7", stroke: "none" });
       const enclosed = svgEl("g", { fill: "#f4a0a0", stroke: "none" });
@@ -329,7 +360,7 @@ const RULES_DB = {
         if (regions[i] < 0) continue;
         const r = Math.floor(i / n);
         const c = i % n;
-        if (counts.get(regions[i]) !== n) {
+        if (counts.get(regions[i]) !== n || !connected.has(regions[i])) {
           shade.appendChild(svgEl("rect", {
             x: PAD + c * CELL,
             y: PAD + r * CELL,
@@ -589,6 +620,10 @@ const RULES_DB = {
           if (id < 0) continue;
           counts.set(id, (counts.get(id) || 0) + 1);
         }
+        const connected = new Set();
+        for (const house of regionHouses(regions)) {
+          if (regionConnected(house, size)) connected.add(regions[house[0]]);
+        }
         const shade = svgEl("g", { fill: "#f4d6d6", stroke: "none" });
         const complete = svgEl("g", { fill: "#b7e4c7", stroke: "none" });
         const marks = svgEl("g", {
@@ -601,7 +636,8 @@ const RULES_DB = {
           if (regions[i] < 0) continue;
           const row = Math.floor(i / size);
           const col = i % size;
-          const group = counts.get(regions[i]) === size ? complete : shade;
+          const group = counts.get(regions[i]) === size && connected.has(regions[i])
+            ? complete : shade;
           group.appendChild(svgEl("rect", {
             x: PAD + col * CELL,
             y: PAD + row * CELL,
@@ -641,6 +677,7 @@ if (typeof module !== "undefined") {
     propagateHouses,
     emptyRegions,
     regionHouses,
+    regionConnected,
     regionsComplete,
     extraRegionsReady,
   };
