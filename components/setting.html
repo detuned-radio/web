@@ -78,6 +78,7 @@
         background: var(--once-background);
       }
       .few { color: var(--determined-color); }
+      #status { margin: 0.6em 0; }
     </style>
     <!-- rules.js first: solver.js and markup.js use its grid constants and RULES_DB.
          markup.js last: rule draw functions call CELL, PAD, and svgEl from markup.js. -->
@@ -202,14 +203,49 @@
         return TIME_CAP + " ms";
       }
 
+      // Status is a sentence for an incomplete search or a finished count.
+      // When the search finished, counts exist, the selected cell is empty,
+      // and that cell still has more than one candidate, replace the sentence
+      // with the solution count, "R1C7 candidates:", and one formatted line
+      // per candidate digit.
       function showStatus() {
         const status = document.getElementById("status");
+        status.replaceChildren();
         if (analysing && !analysisSupported()) {
           status.textContent = "Solution analysis is only available for 9×9 Classic.";
           return;
         }
         if (!analysis) {
-          status.textContent = "";
+          return;
+        }
+        const showCandidates =
+          !analysis.capped &&
+          analysis.counts &&
+          !givens[selected] &&
+          analysis.candidates[selected].length > 1;
+        if (showCandidates) {
+          const countLine = document.createElement("div");
+          countLine.textContent =
+            analysis.solutionCount === 1
+              ? "1 Solution"
+              : analysis.solutionCount + " Solutions";
+          status.appendChild(countLine);
+          const row = Math.floor(selected / SIZE) + 1;
+          const col = (selected % SIZE) + 1;
+          const heading = document.createElement("div");
+          heading.textContent = "R" + row + "C" + col + " candidates:";
+          status.appendChild(heading);
+          for (const d of analysis.candidates[selected]) {
+            const n = analysis.counts[selected][d];
+            const line = document.createElement("div");
+            const digit = document.createElement("span");
+            digit.textContent = d;
+            if (n === 1) digit.className = "once";
+            else if (n >= 2 && n <= 10) digit.className = "few";
+            const word = n === 1 ? "solution" : "solutions";
+            line.append(digit, " [x" + n + " " + word + "]");
+            status.appendChild(line);
+          }
           return;
         }
         let text;
@@ -237,14 +273,6 @@
           text = "1 solution.";
         } else {
           text = analysis.solutionCount + " solutions.";
-        }
-        if (analysis.counts && !givens[selected] && analysis.candidates[selected].length > 1) {
-          const row = Math.floor(selected / SIZE) + 1;
-          const col = (selected % SIZE) + 1;
-          const parts = analysis.candidates[selected].map(
-            (d) => d + " [x" + analysis.counts[selected][d] + "]"
-          );
-          text += " R" + row + "C" + col + " " + parts.join(" ");
         }
         status.textContent = text;
       }
@@ -303,7 +331,7 @@
 
       function clearAnalysis() {
         analysis = null;
-        document.getElementById("status").textContent = "";
+        document.getElementById("status").replaceChildren();
         document.getElementById("analyse-cost").textContent = "";
       }
 
@@ -412,8 +440,8 @@
         });
 
         // Turn on solution analysis checked: run analyse and show candidates,
-        // determined digits, a plain status sentence for the solution count or
-        // incomplete search, and the search cost beside the checkbox.
+        // determined digits, a status sentence or the selected-cell candidate
+        // list, and the search cost beside the checkbox.
         // Unchecked: clear that overlay and leave only the givens.
         document.getElementById("analyse").addEventListener("change", (event) => {
           analysing = event.target.checked;
@@ -480,11 +508,7 @@
       <label><input type="checkbox" id="analyse"> Turn on solution analysis</label>
       <span id="analyse-cost"></span>
     </p>
-    <p>
-      <span class="once">1</span> 1 solution
-      <span class="few">2</span> 2–10 solutions
-    </p>
-    <p id="status"></p>
+    <div id="status"></div>
     <p>Rules:</p>
     <div id="rules"></div>
   </body>
