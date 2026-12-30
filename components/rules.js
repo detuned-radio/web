@@ -173,6 +173,40 @@ const RULES_DB = {
       return true;
     },
   },
+  "anti-knight": {
+    kind: "global",
+    wording: "Numbers placed in cells related by a chess Knight's move must be different.",
+    solve(board) {
+      // A knight's move is 2 cells in one direction and 1 cell perpendicular.
+      const knight = [
+        [1, 2], [1, -2], [-1, 2], [-1, -2],
+        [2, 1], [2, -1], [-2, 1], [-2, -1],
+      ];
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (let i = 0; i < CELLS; i++) {
+          if (board[i] === 0) return false;
+          const digit = onlyDigit(board[i]);
+          if (!digit) continue;
+          const row = Math.floor(i / SIZE);
+          const col = i % SIZE;
+          for (const [dr, dc] of knight) {
+            const r = row + dr;
+            const c = col + dc;
+            if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) continue;
+            const j = r * SIZE + c;
+            if (board[j] & bit(digit)) {
+              if (onlyDigit(board[j])) return false;
+              board[j] &= ~bit(digit);
+              changed = true;
+            }
+          }
+        }
+      }
+      return true;
+    },
+  },
 };
 
 if (typeof module !== "undefined") {
