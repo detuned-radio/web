@@ -128,13 +128,19 @@
           }
           applied.appendChild(line);
         }
-        for (const type of Object.keys(RULES_DB)) {
-          if (rules.some((rule) => rule.type === type)) continue;
-          const add = document.createElement("button");
-          add.type = "button";
-          add.textContent = type;
-          add.addEventListener("click", () => setRules(rules.concat([{ type }])));
-          available.appendChild(add);
+        for (const kind of ["user defined", "global"]) {
+          const heading = document.createElement("p");
+          heading.textContent = kind;
+          available.appendChild(heading);
+          for (const type of Object.keys(RULES_DB)) {
+            if (RULES_DB[type].kind !== kind) continue;
+            if (rules.some((rule) => rule.type === type)) continue;
+            const add = document.createElement("button");
+            add.type = "button";
+            add.textContent = type;
+            add.addEventListener("click", () => setRules(rules.concat([{ type }])));
+            available.appendChild(add);
+          }
         }
       }
 
@@ -318,10 +324,10 @@
         <div class="cells" id="cells"></div>
       </div>
       <div class="constraints">
-        <p>Applied</p>
-        <div id="applied"></div>
         <p>Available</p>
         <div id="available"></div>
+        <p>Applied</p>
+        <div id="applied"></div>
       </div>
     </div>
     <p>

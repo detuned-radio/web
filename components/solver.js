@@ -31,6 +31,17 @@ const DIAGONALS = [
   [...Array(SIZE)].map((_, i) => i * SIZE + (SIZE - 1 - i)),
 ];
 
+const ORTHOGONAL = [...Array(CELLS)].map((_, i) => {
+  const row = Math.floor(i / SIZE);
+  const col = i % SIZE;
+  const neighbors = [];
+  if (row > 0) neighbors.push(i - SIZE);
+  if (row < SIZE - 1) neighbors.push(i + SIZE);
+  if (col > 0) neighbors.push(i - 1);
+  if (col < SIZE - 1) neighbors.push(i + 1);
+  return neighbors;
+});
+
 function bit(digit) {
   return 1 << digit;
 }
@@ -139,6 +150,29 @@ function propagateDiagonal(board) {
   return propagateHouses(board, DIAGONALS);
 }
 
+function propagateNonconsecutive(board) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < CELLS; i++) {
+      if (board[i] === 0) return false;
+      const digit = onlyDigit(board[i]);
+      if (!digit) continue;
+      for (const j of ORTHOGONAL[i]) {
+        for (const adj of [digit - 1, digit + 1]) {
+          if (adj < 1 || adj > SIZE) continue;
+          if (board[j] & bit(adj)) {
+            if (onlyDigit(board[j])) return false;
+            board[j] &= ~bit(adj);
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  return true;
+}
+
 function rulesDb() {
   if (typeof RULES_DB !== "undefined") return RULES_DB;
   return require("./rules.js").RULES_DB;
@@ -146,10 +180,14 @@ function rulesDb() {
 
 function applyRules(board, rules) {
   const db = rulesDb();
-  for (const rule of rules) {
-    const entry = db[rule.type];
-    if (!entry || !entry.solve || !entry.solve(board)) return false;
-  }
+  let snapshot;
+  do {
+    snapshot = board.slice();
+    for (const rule of rules) {
+      const entry = db[rule.type];
+      if (!entry || !entry.solve || !entry.solve(board)) return false;
+    }
+  } while (snapshot.some((value, i) => value !== board[i]));
   return true;
 }
 
@@ -254,5 +292,6 @@ function analyse(puzzle) {
 
 rulesDb().classic.solve = propagateClassic;
 rulesDb().diagonal.solve = propagateDiagonal;
+rulesDb()["non-consecutive"].solve = propagateNonconsecutive;
 
 if (typeof module !== "undefined") module.exports = { analyse };
