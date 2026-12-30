@@ -75,6 +75,7 @@ function createRegionEditor(api) {
     confirm.disabled = !board || !ready(board);
     document.getElementById("edit-regions").hidden = !(api.irregular() && !drawingRegions);
     document.getElementById("edit-extra-regions").hidden = !(api.extra() && !drawingRegions);
+    document.getElementById("remove-extra-regions").hidden = !(api.extra() && !drawingRegions);
     document.getElementById("analyse").closest("p").hidden = drawingRegions;
   }
 
@@ -187,6 +188,13 @@ function createRegionEditor(api) {
     api.onEdit();
   }
 
+  // Clear the extra regions for this size. The page then drops the constraint.
+  function removeExtra() {
+    extra[api.size()] = fresh(api.size());
+    show();
+    api.onRemove();
+  }
+
   // Choose the map being drawn. Unconfirmed irregular regions come first, then
   // unconfirmed extra regions. A confirmed map stays available to edit.
   function show() {
@@ -291,6 +299,7 @@ function createRegionEditor(api) {
     document.getElementById("confirm-regions").addEventListener("click", confirm);
     document.getElementById("edit-regions").addEventListener("click", () => edit("irregular"));
     document.getElementById("edit-extra-regions").addEventListener("click", () => edit("extra"));
+    document.getElementById("remove-extra-regions").addEventListener("click", removeExtra);
   }
 
   return {
