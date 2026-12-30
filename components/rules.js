@@ -384,6 +384,7 @@ const RULES_DB = {
             height: CELL,
           }));
         }
+        if (!puzzle.regionNumbers) continue;
         const label = svgEl("text", { x: PAD + c * CELL + 3, y: PAD + r * CELL + 13 });
         label.textContent = String(regions[i] + 1);
         marks.appendChild(label);

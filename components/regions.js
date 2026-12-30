@@ -1,0 +1,190 @@
+// Irregular region drawing. This mode owns the region map, the drag, Confirm,
+// and Edit. While it is open, the page leaves constraints and analysis alone.
+// emptyRegions comes from rules.js, so this file loads after rules.js.
+
+function createRegionEditor(api) {
+  let regions = emptyRegions(9);
+  const boards = { 9: regions };
+  let activeRegion = 0;
+  const activeRegions = { 9: 0 };
+  let drawingRegions = false;
+  const confirmed = { 9: false };
+  let autoRegion = -1;
+  const autoRegions = { 9: -1 };
+
+  function regionCount(id) {
+    return regions.filter((regionId) => regionId === id).length;
+  }
+
+  // Continue the region being drawn while it is not the right size.
+  // Once it is, an empty drag starts the next unused region.
+  function openRegion() {
+    const size = api.size();
+    if (regionCount(activeRegion) !== size) return activeRegion;
+    const used = new Set(regions.filter((id) => id >= 0));
+    let id = 0;
+    while (used.has(id)) id++;
+    return id;
+  }
+
+  function showTools() {
+    const irregular = api.irregular();
+    document.getElementById("region-tools").hidden = !irregular;
+    document.getElementById("region-hint").hidden = !drawingRegions;
+    document.getElementById("confirm-regions").hidden = !drawingRegions;
+    document.getElementById("edit-regions").hidden = drawingRegions;
+    document.getElementById("analyse").closest("p").hidden = drawingRegions;
+  }
+
+  // When every region but one is complete and exactly size cells remain,
+  // those cells become the last region. If that stops being true, the
+  // filled-in region is cleared again.
+  function syncLastRegion() {
+    const size = api.size();
+    const counts = new Map();
+    for (const id of regions) {
+      if (id < 0 || id === autoRegion) continue;
+      counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    const finished = [...counts.values()].filter((count) => count === size).length;
+    const unfinished = [...counts.values()].some((count) => count !== size);
+    const othersReady = !unfinished && finished === size - 1;
+    if (autoRegion >= 0) {
+      if (othersReady && regionCount(autoRegion) === size) return;
+      for (let i = 0; i < regions.length; i++) {
+        if (regions[i] === autoRegion) regions[i] = -1;
+      }
+      autoRegion = -1;
+    }
+    const remaining = regions.filter((id) => id < 0).length;
+    if (othersReady && remaining === size) {
+      const used = new Set(regions.filter((id) => id >= 0));
+      let id = 0;
+      while (used.has(id)) id++;
+      for (let i = 0; i < regions.length; i++) {
+        if (regions[i] < 0) regions[i] = id;
+      }
+      autoRegion = id;
+    }
+    autoRegions[size] = autoRegion;
+  }
+
+  function paint(index, erase, id) {
+    if (id === autoRegion) {
+      autoRegion = -1;
+      autoRegions[api.size()] = -1;
+    }
+    if (erase) {
+      if (regions[index] !== id) return;
+      regions[index] = -1;
+    } else {
+      if (regions[index] === id) return;
+      regions[index] = id;
+    }
+    activeRegion = id;
+    activeRegions[api.size()] = id;
+    syncLastRegion();
+    api.onPaint();
+  }
+
+  function confirm() {
+    confirmed[api.size()] = true;
+    drawingRegions = false;
+    showTools();
+    api.onConfirm();
+  }
+
+  function edit() {
+    confirmed[api.size()] = false;
+    drawingRegions = true;
+    showTools();
+    api.onEdit();
+  }
+
+  // Switch to this grid size and enter drawing mode unless those regions
+  // have already been confirmed.
+  function show() {
+    const size = api.size();
+    if (!boards[size]) boards[size] = emptyRegions(size);
+    regions = boards[size];
+    if (activeRegions[size] == null) activeRegions[size] = 0;
+    activeRegion = activeRegions[size];
+    if (confirmed[size] == null) confirmed[size] = false;
+    if (autoRegions[size] == null) autoRegions[size] = -1;
+    autoRegion = autoRegions[size];
+    drawingRegions = api.irregular() && !confirmed[size];
+    showTools();
+  }
+
+  function cellAt(overlay, clientX, clientY) {
+    const node = document.elementFromPoint(clientX, clientY);
+    const cell = node && node.closest ? node.closest(".cell") : null;
+    if (!cell || !overlay.contains(cell)) return -1;
+    return [...overlay.children].indexOf(cell);
+  }
+
+  // Drag across cells to fill a region. A click without a drag still selects
+  // the cell. A drag that starts on a region edits that region, including one
+  // that already has the right number of cells. Dragging within the region
+  // clears the cells after the first. Dragging from the region onto other cells
+  // adds them. A drag that starts on an empty cell fills the region still being drawn.
+  function bind(overlay) {
+    let start = -1;
+    let dragging = false;
+    let erase = false;
+    let regionId = -1;
+    const seen = new Set();
+
+    function apply(index) {
+      if (index < 0 || seen.has(index)) return;
+      seen.add(index);
+      paint(index, erase, regionId);
+    }
+
+    overlay.addEventListener("pointerdown", (event) => {
+      if (!drawingRegions) return;
+      const index = cellAt(overlay, event.clientX, event.clientY);
+      if (index < 0) return;
+      start = index;
+      dragging = false;
+      erase = false;
+      seen.clear();
+    });
+
+    overlay.addEventListener("pointermove", (event) => {
+      if (start < 0 || !drawingRegions) return;
+      const index = cellAt(overlay, event.clientX, event.clientY);
+      if (!dragging) {
+        if (index < 0 || index === start) return;
+        dragging = true;
+        const startRegion = regions[start];
+        regionId = startRegion >= 0 ? startRegion : openRegion();
+        erase = startRegion === regionId && regions[index] === regionId;
+        try { overlay.setPointerCapture(event.pointerId); } catch (error) {}
+        // Clearing leaves the first cell, so a drag onto one neighbour removes
+        // that one cell and the region can be tweaked after it is complete.
+        if (!erase) apply(start);
+      }
+      apply(index);
+    });
+
+    function stop() {
+      start = -1;
+      dragging = false;
+      seen.clear();
+    }
+
+    overlay.addEventListener("pointerup", stop);
+    overlay.addEventListener("pointercancel", stop);
+
+    document.getElementById("confirm-regions").addEventListener("click", confirm);
+    document.getElementById("edit-regions").addEventListener("click", edit);
+  }
+
+  return {
+    regions: () => regions.slice(),
+    drawing: () => drawingRegions,
+    show: show,
+    bind: bind,
+  };
+}

@@ -123,11 +123,12 @@
         padding-left: 1.4em;
       }
     </style>
-    <!-- rules.js first: solver.js and markup.js use its grid constants and RULES_DB.
-         markup.js last: rule draw functions call CELL, PAD, and svgEl from markup.js. -->
+    <!-- rules.js first: solver.js, markup.js, and regions.js use its grid constants and RULES_DB.
+         markup.js before regions.js: rule draw functions call CELL, PAD, and svgEl from markup.js. -->
     <script src="rules.js"></script>
     <script src="solver.js"></script>
     <script src="markup.js"></script>
+    <script src="regions.js"></script>
     <script>
       // Placeholder 9×9 givens: 81 digits, 0 meaning empty. These are the saved
       // givens until Save current givens overwrites them.
@@ -165,36 +166,20 @@
       let gridSize = 9;
       let region = "classic";
       let rules = [{ type: "classic" }];
-      // One region id per cell while Irregular is selected. -1 is unassigned.
-      let regions = emptyRegions(9);
-      const regionBoards = { 9: regions };
-      // The region a drag on an empty cell continues. A completed region
-      // stays editable by dragging from one of its cells.
-      let activeRegion = 0;
-      const activeRegions = { 9: 0 };
-
-      function regionCount(id) {
-        return regions.filter((regionId) => regionId === id).length;
-      }
-
-      // Continue the region being drawn while it is not the right size.
-      // Once it is, an empty drag starts the next unused region.
-      function openRegion() {
-        if (regionCount(activeRegion) !== gridSize) return activeRegion;
-        const used = new Set(regions.filter((id) => id >= 0));
-        let id = 0;
-        while (used.has(id)) id++;
-        return id;
-      }
+      let regionEditor;
 
       // The current puzzle: { size, givens, rules, region, regions }.
       function puzzle() {
+        const drawing = regionEditor.drawing();
         return {
           size: gridSize,
           givens: givens.slice(),
-          rules: rules.slice(),
+          rules: drawing
+            ? rules.filter((rule) => rule.type === "classic" || rule.type === "irregular")
+            : rules.slice(),
           region: region,
-          regions: regions.slice(),
+          regions: regionEditor.regions(),
+          regionNumbers: drawing,
         };
       }
 
@@ -207,19 +192,16 @@
         if (!savedBoards[size]) savedBoards[size] = emptyBoard(size);
         givens = boards[size];
         savedGivens = savedBoards[size];
-        if (!regionBoards[size]) regionBoards[size] = emptyRegions(size);
-        regions = regionBoards[size];
-        if (activeRegions[size] == null) activeRegions[size] = 0;
-        activeRegion = activeRegions[size];
       }
 
       // Analysis runs for sizes 6-9, Classic or Irregular. Classic uses boxes
       // when classicBoxes(size) is defined. Irregular also needs every cell in
       // a region of exactly size cells.
       function analysisSupported() {
+        if (regionEditor.drawing()) return false;
         if (gridSize < 6 || gridSize > 9) return false;
         if (region === "classic") return true;
-        return region === "irregular" && regionsComplete(regions, gridSize);
+        return region === "irregular" && regionsComplete(regionEditor.regions(), gridSize);
       }
 
       // Keep the current region applied while analysis is supported. Extra
@@ -232,7 +214,7 @@
           return !entry || !entry.size || entry.size === gridSize;
         });
         const current = region === "irregular"
-          ? { type: "irregular", regions: regions }
+          ? { type: "irregular", regions: regionEditor.regions() }
           : { type: region };
         rules = [current].concat(extras);
       }
@@ -269,6 +251,7 @@
         addBullet(bullets, regionBullet(gridSize, region));
         for (const kind of ["global", "fixed"]) {
           for (const rule of rules) {
+            if (regionEditor.drawing()) continue;
             const entry = RULES_DB[rule.type];
             if (!entry || entry.kind !== kind) continue;
             const text = ruleText(entry, gridSize);
@@ -278,6 +261,7 @@
         rulesText.appendChild(bullets);
 
         for (const rule of rules) {
+          if (regionEditor.drawing()) continue;
           const entry = RULES_DB[rule.type];
           if (!entry || entry.kind !== "user defined") continue;
           if (entry.decoration) {
@@ -304,6 +288,9 @@
           label.append(box, " " + type);
           constraints.appendChild(label);
         }
+
+        constraints.hidden = regionEditor.drawing();
+        if (regionEditor.drawing()) return;
 
         for (const kind of ["global", "fixed", "user defined"]) {
           const heading = document.createElement("p");
@@ -378,10 +365,12 @@
       function showStatus() {
         const status = document.getElementById("status");
         status.replaceChildren();
+        status.hidden = regionEditor.drawing();
+        if (regionEditor.drawing()) return;
 
         let lead = "";
         let countMessage = "";
-        if (analysing && region === "irregular" && !regionsComplete(regions, gridSize)) {
+        if (analysing && region === "irregular" && !regionsComplete(regionEditor.regions(), gridSize)) {
           lead = "Some regions are not the right size. Each region needs exactly " +
             gridSize + " cells before analysis can run.";
         } else if (analysing && !analysisSupported()) {
@@ -506,7 +495,10 @@
       // Re-run analysis only while the Turn on solution analysis checkbox is
       // on, and only for a supported size and region.
       function maybeAnalyse() {
-        if (!analysing) return;
+        if (regionEditor.drawing() || !analysing) {
+          if (regionEditor.drawing()) analysis = null;
+          return;
+        }
         if (!analysisSupported()) {
           analysis = null;
           return;
@@ -546,30 +538,10 @@
           selected = 0;
           buildCells();
         }
+        regionEditor.show();
         syncRegionRule();
-        showRegionTools();
         alignOverlay();
         showRules();
-        maybeAnalyse();
-        render();
-      }
-
-      function showRegionTools() {
-        document.getElementById("region-tools").hidden = region !== "irregular";
-      }
-
-      function paintRegion(index, erase, id) {
-        if (erase) {
-          if (regions[index] !== id) return;
-          regions[index] = -1;
-        } else {
-          if (regions[index] === id) return;
-          regions[index] = id;
-        }
-        activeRegion = id;
-        activeRegions[gridSize] = id;
-        syncRegionRule();
-        drawBoard();
         maybeAnalyse();
         render();
       }
@@ -603,12 +575,31 @@
       document.addEventListener("DOMContentLoaded", () => {
         overlay = document.getElementById("cells");
         buildCells();
-        bindRegionDrag(overlay, {
-          active: () => region === "irregular",
-          region: (index) => regions[index],
-          openRegion: openRegion,
-          paint: paintRegion,
+        regionEditor = createRegionEditor({
+          size: () => gridSize,
+          irregular: () => region === "irregular",
+          onPaint: () => {
+            syncRegionRule();
+            drawBoard();
+            maybeAnalyse();
+            render();
+          },
+          onConfirm: () => {
+            syncRegionRule();
+            drawBoard();
+            showRules();
+            maybeAnalyse();
+            render();
+          },
+          onEdit: () => {
+            analysis = null;
+            drawBoard();
+            showRules();
+            render();
+          },
         });
+        regionEditor.bind(overlay);
+        regionEditor.show();
 
         document.addEventListener("keydown", (event) => {
           if (event.key >= "1" && event.key <= String(gridSize)) {
@@ -645,7 +636,6 @@
         for (const box of document.querySelectorAll('input[name="size"], input[name="region"]')) {
           box.addEventListener("change", setSetup);
         }
-
         // Save, Reset to saved, and Clear givens change the digits only. Grid
         // Set-up, extra constraints, and the Turn on solution analysis checkbox
         // stay as they are. If that checkbox is on, re-run analysis after the
@@ -668,7 +658,6 @@
 
         alignOverlay();
         showRules();
-        showRegionTools();
         select(SAMPLE.findIndex((n) => n === 0));
       });
     </script>
@@ -712,7 +701,11 @@
               <label><input type="radio" name="region" value="classic" checked> Classic</label>
               <label><input type="radio" name="region" value="irregular"> Irregular</label>
             </p>
-            <p id="region-tools" hidden>Drag across empty cells to fill a region. Drag from a region to change it.</p>
+            <p id="region-tools" hidden>
+              <span id="region-hint">Drag across empty cells to fill a region. Drag from a region to change it.</span>
+              <button type="button" id="confirm-regions">Confirm regions</button>
+              <button type="button" id="edit-regions" hidden>Edit regions</button>
+            </p>
           </div>
           <div id="constraints"></div>
         </div>
