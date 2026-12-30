@@ -26,6 +26,36 @@ function onlyDigit(mask, size) {
   return list.length === 1 ? list[0] : 0;
 }
 
+// Cells one step away by the given row and column offsets, staying on the grid.
+function offsetCells(index, size, offsets) {
+  const row = Math.floor(index / size);
+  const col = index % size;
+  const cells = [];
+  for (const [dr, dc] of offsets) {
+    const r = row + dr;
+    const c = col + dc;
+    if (r < 0 || r >= size || c < 0 || c >= size) continue;
+    cells.push(r * size + c);
+  }
+  return cells;
+}
+
+const EDGE = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+const CORNER = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+const KNIGHT = [
+  [1, 2], [1, -2], [-1, 2], [-1, -2],
+  [2, 1], [2, -1], [-2, 1], [-2, -1],
+];
+
+// Remove digit from a cell. Returns 1 when a candidate was removed, 0 when it
+// was already gone, and -1 when that would empty the cell.
+function dropDigit(board, cell, digit, size) {
+  if (!(board[cell] & bit(digit))) return 0;
+  if (onlyDigit(board[cell], size)) return -1;
+  board[cell] &= ~bit(digit);
+  return 1;
+}
+
 // Classic box shape for a square grid. 7×7 has no standard classic boxes.
 function classicBoxes(size) {
   if (size === 6) return { rows: 2, cols: 3 };
@@ -36,7 +66,7 @@ function classicBoxes(size) {
 
 // Houses for this size: every row, then every column, then classic boxes when
 // withBoxes is true and classicBoxes(size) is defined. Irregular and 7×7 classic
-// use rows and columns only. Irregular region shapes are not defined yet.
+// use rows and columns only. Irregular regions are added separately.
 function houses(size, withBoxes) {
   const list = [];
   for (let i = 0; i < size; i++) {
@@ -73,11 +103,9 @@ function propagateHouses(board, houseList, size) {
         if (!digit) continue;
         for (const j of house) {
           if (j === i) continue;
-          if (board[j] & bit(digit)) {
-            if (onlyDigit(board[j], size)) return false;
-            board[j] &= ~bit(digit);
-            changed = true;
-          }
+          const dropped = dropDigit(board, j, digit, size);
+          if (dropped < 0) return false;
+          if (dropped) changed = true;
         }
       }
       for (let d = 1; d <= size; d++) {
@@ -116,11 +144,9 @@ function propagateNoRepeat(board, groups, size) {
         if (!digit) continue;
         for (const j of group) {
           if (j === i) continue;
-          if (board[j] & bit(digit)) {
-            if (onlyDigit(board[j], size)) return false;
-            board[j] &= ~bit(digit);
-            changed = true;
-          }
+          const dropped = dropDigit(board, j, digit, size);
+          if (dropped < 0) return false;
+          if (dropped) changed = true;
         }
       }
     }
@@ -153,8 +179,7 @@ function regionBullet(size, region) {
 }
 
 // One record per constraint. Adding a constraint means adding one record here.
-// wording is the rules bullet. decoration is the sentence that introduces a
-// user-defined mark. kind is optional: "global", "fixed", or "user defined".
+// wording is the rules bullet. kind is optional: "global", "fixed", or "user defined".
 // A fixed rule draws the same marks on every puzzle of its size. size, when
 // set, is the only grid width that rule applies to.
 // Classic and irregular have no kind. Grid Set-up chooses them, so they are
@@ -163,8 +188,7 @@ function regionBullet(size, region) {
 // draw(svg, puzzle, rule) is optional and adds that constraint's marks to the SVG.
 
 // One region id per cell. -1 means the cell is not in a region yet.
-// Region ids are not limited to 0..size-1, so a later surplus or deficit
-// region can use the same mapping.
+// Region ids are not limited to 0..size-1.
 function emptyRegions(size) {
   return Array(size * size).fill(-1);
 }
@@ -190,14 +214,7 @@ function regionConnected(cells, size) {
   const stack = [cells[0]];
   while (stack.length) {
     const i = stack.pop();
-    const row = Math.floor(i / size);
-    const col = i % size;
-    const next = [];
-    if (col > 0) next.push(i - 1);
-    if (col + 1 < size) next.push(i + 1);
-    if (row > 0) next.push(i - size);
-    if (row + 1 < size) next.push(i + size);
-    for (const j of next) {
+    for (const j of offsetCells(i, size, EDGE)) {
       if (!inside.has(j) || seen.has(j)) continue;
       seen.add(j);
       stack.push(j);
@@ -206,22 +223,159 @@ function regionConnected(cells, size) {
   return seen.size === cells.length;
 }
 
+// Edge-connected groups of cells that are not in a region yet.
+function unassignedGroups(regions, size) {
+  const seen = Array(regions.length).fill(false);
+  const groups = [];
+  for (let start = 0; start < regions.length; start++) {
+    if (regions[start] >= 0 || seen[start]) continue;
+    const group = [];
+    const stack = [start];
+    seen[start] = true;
+    while (stack.length) {
+      const i = stack.pop();
+      group.push(i);
+      for (const j of offsetCells(i, size, EDGE)) {
+        if (regions[j] >= 0 || seen[j]) continue;
+        seen[j] = true;
+        stack.push(j);
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
+// The lowest region id that is not already used.
+function nextRegionId(regions) {
+  const used = new Set(regions.filter((id) => id >= 0));
+  let id = 0;
+  while (used.has(id)) id++;
+  return id;
+}
+
+// True when every drawn region has exactly size cells and is edge-connected.
+function drawnRegionsReady(regions, size) {
+  return regionHouses(regions).every((house) =>
+    house.length === size && regionConnected(house, size));
+}
+
 // True when each region has exactly size cells and is edge-connected.
-// A later surplus or deficit region will be allowed to differ from that length.
 function regionsComplete(regions, size) {
   if (!regions || regions.length !== size * size) return false;
   if (regions.some((id) => id < 0)) return false;
-  return regionHouses(regions).every((house) =>
-    house.length === size && regionConnected(house, size));
+  return drawnRegionsReady(regions, size);
 }
 
 // Extra regions do not cover the grid. Each drawn region still needs exactly
 // size cells, edge-connected, and at least one region must be drawn.
 function extraRegionsReady(regions, size) {
   if (!regions || regions.length !== size * size) return false;
-  const houses = regionHouses(regions);
-  return houses.length > 0 && houses.every((house) =>
-    house.length === size && regionConnected(house, size));
+  return regionHouses(regions).length > 0 && drawnRegionsReady(regions, size);
+}
+
+// Counts and connected ids for the regions currently drawn.
+function regionReadiness(regions, size) {
+  const counts = new Map();
+  for (const id of regions) {
+    if (id < 0) continue;
+    counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  const connected = new Set();
+  for (const house of regionHouses(regions)) {
+    if (regionConnected(house, size)) connected.add(regions[house[0]]);
+  }
+  return { counts, connected };
+}
+
+function regionReady(id, readiness, size) {
+  return readiness.counts.get(id) === size && readiness.connected.has(id);
+}
+
+function cellRect(index, size) {
+  return svgEl("rect", {
+    x: PAD + (index % size) * CELL,
+    y: PAD + Math.floor(index / size) * CELL,
+    width: CELL,
+    height: CELL,
+  });
+}
+
+function shadeGroup(fill) {
+  return svgEl("g", { fill, stroke: "none" });
+}
+
+function regionNumberGroup() {
+  return svgEl("g", {
+    fill: "#888",
+    stroke: "none",
+    "font-size": 12,
+    "font-family": "Helvetica, Arial, sans-serif",
+  });
+}
+
+function regionNumber(index, size, id) {
+  const label = svgEl("text", {
+    x: PAD + (index % size) * CELL + 3,
+    y: PAD + Math.floor(index / size) * CELL + 13,
+  });
+  label.textContent = String(id + 1);
+  return label;
+}
+
+// Pink for a region that is not ready, green for a ready region when asked,
+// and the region number on each assigned cell when numbers are shown.
+function drawRegionDraft(regions, size, showNumbers, shadeComplete) {
+  const readiness = regionReadiness(regions, size);
+  const shade = shadeGroup("#f4d6d6");
+  const complete = shadeGroup("#b7e4c7");
+  const marks = regionNumberGroup();
+  for (let i = 0; i < regions.length; i++) {
+    if (regions[i] < 0) continue;
+    if (!regionReady(regions[i], readiness, size)) shade.appendChild(cellRect(i, size));
+    else if (shadeComplete) complete.appendChild(cellRect(i, size));
+    if (showNumbers) marks.appendChild(regionNumber(i, size, regions[i]));
+  }
+  return [shade, complete, marks];
+}
+
+function markedLineGroup() {
+  return svgEl("g", {
+    fill: "none",
+    stroke: "#ccc",
+    "stroke-width": 6,
+    "stroke-linecap": "round",
+  });
+}
+
+// Digits that cannot sit on a related cell: the same digit, or a consecutive one.
+function bannedDigits(digit, size, relation) {
+  if (relation === "different") return [digit];
+  const banned = [];
+  if (digit > 1) banned.push(digit - 1);
+  if (digit < size) banned.push(digit + 1);
+  return banned;
+}
+
+// Narrow candidates on cells reached by the given offsets.
+function propagateRelated(board, size, offsets, relation) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < board.length; i++) {
+      if (board[i] === 0) return false;
+      const digit = onlyDigit(board[i], size);
+      if (!digit) continue;
+      for (const j of offsetCells(i, size, offsets)) {
+        for (const banned of bannedDigits(digit, size, relation)) {
+          const dropped = dropDigit(board, j, banned, size);
+          if (dropped < 0) return false;
+          if (dropped) changed = true;
+        }
+      }
+    }
+  }
+  return true;
 }
 
 // The four Windoku windows on a 9×9 grid: rows and columns 2-4 and 6-8.
@@ -268,8 +422,8 @@ const RULES_DB = {
   irregular: {
     wording: regionBullet,
     // Rows and columns, plus each finished region of exactly size cells.
-    // A region of another length is left alone until surplus and deficit
-    // rules are defined. propagateHouses would treat those lengths wrongly.
+    // A region of another length is left alone, because propagateHouses
+    // would treat that length as a full house.
     solve(board, rule) {
       const size = Math.sqrt(board.length);
       const regions = rule && rule.regions ? rule.regions : [];
@@ -306,80 +460,13 @@ const RULES_DB = {
           }
         }
       }
-      const counts = new Map();
-      for (const id of regions) {
-        if (id < 0) continue;
-        counts.set(id, (counts.get(id) || 0) + 1);
-      }
-      const connected = new Set();
-      for (const house of regionHouses(regions)) {
-        if (regionConnected(house, n)) connected.add(regions[house[0]]);
-      }
-      const shade = svgEl("g", { fill: "#f4d6d6", stroke: "none" });
-      const complete = svgEl("g", { fill: "#b7e4c7", stroke: "none" });
-      const enclosed = svgEl("g", { fill: "#f4a0a0", stroke: "none" });
-      const seen = Array(regions.length).fill(false);
-      for (let start = 0; start < regions.length; start++) {
-        if (regions[start] >= 0 || seen[start]) continue;
-        const group = [];
-        const stack = [start];
-        seen[start] = true;
-        while (stack.length) {
-          const i = stack.pop();
-          group.push(i);
-          const r = Math.floor(i / n);
-          const c = i % n;
-          const next = [];
-          if (c > 0) next.push(i - 1);
-          if (c + 1 < n) next.push(i + 1);
-          if (r > 0) next.push(i - n);
-          if (r + 1 < n) next.push(i + n);
-          for (const j of next) {
-            if (regions[j] >= 0 || seen[j]) continue;
-            seen[j] = true;
-            stack.push(j);
-          }
-        }
+      const enclosed = shadeGroup("#f4a0a0");
+      for (const group of unassignedGroups(regions, n)) {
         if (group.length >= n) continue;
-        for (const i of group) {
-          enclosed.appendChild(svgEl("rect", {
-            x: PAD + (i % n) * CELL,
-            y: PAD + Math.floor(i / n) * CELL,
-            width: CELL,
-            height: CELL,
-          }));
-        }
+        for (const i of group) enclosed.appendChild(cellRect(i, n));
       }
-      const marks = svgEl("g", {
-        fill: "#888",
-        stroke: "none",
-        "font-size": 12,
-        "font-family": "Helvetica, Arial, sans-serif",
-      });
-      for (let i = 0; i < regions.length; i++) {
-        if (regions[i] < 0) continue;
-        const r = Math.floor(i / n);
-        const c = i % n;
-        if (counts.get(regions[i]) !== n || !connected.has(regions[i])) {
-          shade.appendChild(svgEl("rect", {
-            x: PAD + c * CELL,
-            y: PAD + r * CELL,
-            width: CELL,
-            height: CELL,
-          }));
-        } else if (puzzle.regionNumbers) {
-          complete.appendChild(svgEl("rect", {
-            x: PAD + c * CELL,
-            y: PAD + r * CELL,
-            width: CELL,
-            height: CELL,
-          }));
-        }
-        if (!puzzle.regionNumbers) continue;
-        const label = svgEl("text", { x: PAD + c * CELL + 3, y: PAD + r * CELL + 13 });
-        label.textContent = String(regions[i] + 1);
-        marks.appendChild(label);
-      }
+      const [shade, complete, marks] = drawRegionDraft(
+        regions, n, puzzle.regionNumbers, puzzle.regionNumbers);
       svg.getElementById("cells").after(shade, complete, enclosed, marks);
     },
   },
@@ -387,143 +474,28 @@ const RULES_DB = {
     kind: "global",
     wording: "Numbers placed in adjacent cells must not be consecutive.",
     solve(board) {
-      const size = Math.sqrt(board.length);
-      const cells = size * size;
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (let i = 0; i < cells; i++) {
-          if (board[i] === 0) return false;
-          const digit = onlyDigit(board[i], size);
-          if (!digit) continue;
-          const row = Math.floor(i / size);
-          const col = i % size;
-          const neighbors = [];
-          if (row > 0) neighbors.push(i - size);
-          if (row < size - 1) neighbors.push(i + size);
-          if (col > 0) neighbors.push(i - 1);
-          if (col < size - 1) neighbors.push(i + 1);
-          for (const j of neighbors) {
-            for (const adj of [digit - 1, digit + 1]) {
-              if (adj < 1 || adj > size) continue;
-              if (board[j] & bit(adj)) {
-                if (onlyDigit(board[j], size)) return false;
-                board[j] &= ~bit(adj);
-                changed = true;
-              }
-            }
-          }
-        }
-      }
-      return true;
+      return propagateRelated(board, Math.sqrt(board.length), EDGE, "consecutive");
     },
   },
   "diagonally non-consecutive": {
     kind: "global",
     wording: "Numbers placed in cells that meet diagonally at a point must not be consecutive.",
     solve(board) {
-      const size = Math.sqrt(board.length);
-      const cells = size * size;
-      const touch = [
-        [1, 1], [1, -1], [-1, 1], [-1, -1],
-      ];
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (let i = 0; i < cells; i++) {
-          if (board[i] === 0) return false;
-          const digit = onlyDigit(board[i], size);
-          if (!digit) continue;
-          const row = Math.floor(i / size);
-          const col = i % size;
-          for (const [dr, dc] of touch) {
-            const r = row + dr;
-            const c = col + dc;
-            if (r < 0 || r >= size || c < 0 || c >= size) continue;
-            const j = r * size + c;
-            for (const adj of [digit - 1, digit + 1]) {
-              if (adj < 1 || adj > size) continue;
-              if (board[j] & bit(adj)) {
-                if (onlyDigit(board[j], size)) return false;
-                board[j] &= ~bit(adj);
-                changed = true;
-              }
-            }
-          }
-        }
-      }
-      return true;
+      return propagateRelated(board, Math.sqrt(board.length), CORNER, "consecutive");
     },
   },
   "anti-knight": {
     kind: "global",
     wording: "Numbers placed in cells related by a chess Knight's move must be different.",
     solve(board) {
-      const size = Math.sqrt(board.length);
-      const cells = size * size;
-      // A knight's move is 2 cells in one direction and 1 cell perpendicular.
-      const knight = [
-        [1, 2], [1, -2], [-1, 2], [-1, -2],
-        [2, 1], [2, -1], [-2, 1], [-2, -1],
-      ];
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (let i = 0; i < cells; i++) {
-          if (board[i] === 0) return false;
-          const digit = onlyDigit(board[i], size);
-          if (!digit) continue;
-          const row = Math.floor(i / size);
-          const col = i % size;
-          for (const [dr, dc] of knight) {
-            const r = row + dr;
-            const c = col + dc;
-            if (r < 0 || r >= size || c < 0 || c >= size) continue;
-            const j = r * size + c;
-            if (board[j] & bit(digit)) {
-              if (onlyDigit(board[j], size)) return false;
-              board[j] &= ~bit(digit);
-              changed = true;
-            }
-          }
-        }
-      }
-      return true;
+      return propagateRelated(board, Math.sqrt(board.length), KNIGHT, "different");
     },
   },
   "no-touch": {
     kind: "global",
     wording: "Numbers placed in cells that meet diagonally at a point must be different.",
     solve(board) {
-      const size = Math.sqrt(board.length);
-      const cells = size * size;
-      // Cells that meet diagonally share a corner, one step in each direction.
-      const touch = [
-        [1, 1], [1, -1], [-1, 1], [-1, -1],
-      ];
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (let i = 0; i < cells; i++) {
-          if (board[i] === 0) return false;
-          const digit = onlyDigit(board[i], size);
-          if (!digit) continue;
-          const row = Math.floor(i / size);
-          const col = i % size;
-          for (const [dr, dc] of touch) {
-            const r = row + dr;
-            const c = col + dc;
-            if (r < 0 || r >= size || c < 0 || c >= size) continue;
-            const j = r * size + c;
-            if (board[j] & bit(digit)) {
-              if (onlyDigit(board[j], size)) return false;
-              board[j] &= ~bit(digit);
-              changed = true;
-            }
-          }
-        }
-      }
-      return true;
+      return propagateRelated(board, Math.sqrt(board.length), CORNER, "different");
     },
   },
   diagonal: {
@@ -543,12 +515,7 @@ const RULES_DB = {
       const n = puzzle.size;
       const a = PAD + 8;
       const b = PAD + n * CELL - 8;
-      const g = svgEl("g", {
-        fill: "none",
-        stroke: "#ccc",
-        "stroke-width": 6,
-        "stroke-linecap": "round",
-      });
+      const g = markedLineGroup();
       g.appendChild(svgEl("line", { x1: a, y1: a, x2: b, y2: b }));
       g.appendChild(svgEl("line", { x1: b, y1: a, x2: a, y2: b }));
       svg.querySelector('g[stroke="#000"]').before(g);
@@ -566,12 +533,7 @@ const RULES_DB = {
     },
     draw(svg, puzzle) {
       if (puzzle.size !== 9) return;
-      const g = svgEl("g", {
-        fill: "none",
-        stroke: "#ccc",
-        "stroke-width": 6,
-        "stroke-linecap": "round",
-      });
+      const g = markedLineGroup();
       for (const line of ARGYLE_LINES) {
         g.appendChild(svgEl("line", {
           x1: line.x1, y1: line.y1, x2: line.x2, y2: line.y2,
@@ -615,40 +577,7 @@ const RULES_DB = {
       const regions = rule && rule.regions ? rule.regions : [];
       const size = puzzle.size;
       if (puzzle.extraNumbers) {
-        const counts = new Map();
-        for (const id of regions) {
-          if (id < 0) continue;
-          counts.set(id, (counts.get(id) || 0) + 1);
-        }
-        const connected = new Set();
-        for (const house of regionHouses(regions)) {
-          if (regionConnected(house, size)) connected.add(regions[house[0]]);
-        }
-        const shade = svgEl("g", { fill: "#f4d6d6", stroke: "none" });
-        const complete = svgEl("g", { fill: "#b7e4c7", stroke: "none" });
-        const marks = svgEl("g", {
-          fill: "#888",
-          stroke: "none",
-          "font-size": 12,
-          "font-family": "Helvetica, Arial, sans-serif",
-        });
-        for (let i = 0; i < regions.length; i++) {
-          if (regions[i] < 0) continue;
-          const row = Math.floor(i / size);
-          const col = i % size;
-          const group = counts.get(regions[i]) === size && connected.has(regions[i])
-            ? complete : shade;
-          group.appendChild(svgEl("rect", {
-            x: PAD + col * CELL,
-            y: PAD + row * CELL,
-            width: CELL,
-            height: CELL,
-          }));
-          const label = svgEl("text", { x: PAD + col * CELL + 3, y: PAD + row * CELL + 13 });
-          label.textContent = String(regions[i] + 1);
-          marks.appendChild(label);
-        }
-        svg.getElementById("cells").after(shade, complete, marks);
+        svg.getElementById("cells").after(...drawRegionDraft(regions, size, true, true));
         return;
       }
       const g = markedRegionGroup();
@@ -667,18 +596,9 @@ const RULES_DB = {
 if (typeof module !== "undefined") {
   module.exports = {
     RULES_DB,
-    classicBoxes,
-    regionBullet,
     allDigits,
-    houses,
     bit,
     digits,
     onlyDigit,
-    propagateHouses,
-    emptyRegions,
-    regionHouses,
-    regionConnected,
-    regionsComplete,
-    extraRegionsReady,
   };
 }

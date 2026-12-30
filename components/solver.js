@@ -193,20 +193,16 @@ function analyse(puzzle) {
 
   return {
     solutionCount: counted.count,
-    capped: counted.count >= COUNT_CAP || counted.timedOut,
+    capped,
     timedOut: counted.timedOut,
     candidates: candidateLists,
     determined,
-    counts: counted.count >= COUNT_CAP || counted.timedOut ? null : counts,
+    counts: capped ? null : counts,
     iterations: counted.iterations,
     ms: Date.now() - started,
   };
 }
 
 if (typeof module !== "undefined") {
-  module.exports = {
-    analyse,
-    COUNT_CAP,
-    TIME_CAP,
-  };
+  module.exports = { analyse };
 }

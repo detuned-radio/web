@@ -37,10 +37,7 @@ function createRegionEditor(api) {
   function openRegion(board) {
     const size = api.size();
     if (regionCount(board.regions, board.active) !== size) return board.active;
-    const used = new Set(board.regions.filter((id) => id >= 0));
-    let id = 0;
-    while (used.has(id)) id++;
-    return id;
+    return nextRegionId(board.regions);
   }
 
   function ready(board) {
@@ -103,9 +100,7 @@ function createRegionEditor(api) {
     }
     const remaining = regions.filter((id) => id < 0).length;
     if (othersReady && remaining === size) {
-      const used = new Set(regions.filter((id) => id >= 0));
-      let id = 0;
-      while (used.has(id)) id++;
+      const id = nextRegionId(regions);
       for (let i = 0; i < regions.length; i++) {
         if (regions[i] < 0) regions[i] = id;
       }
@@ -120,33 +115,10 @@ function createRegionEditor(api) {
     if (kind !== "irregular") return false;
     const size = api.size();
     const regions = board.regions;
-    const seen = Array(regions.length).fill(false);
     let filled = false;
-    for (let start = 0; start < regions.length; start++) {
-      if (regions[start] >= 0 || seen[start]) continue;
-      const group = [];
-      const stack = [start];
-      seen[start] = true;
-      while (stack.length) {
-        const i = stack.pop();
-        group.push(i);
-        const r = Math.floor(i / size);
-        const c = i % size;
-        const next = [];
-        if (c > 0) next.push(i - 1);
-        if (c + 1 < size) next.push(i + 1);
-        if (r > 0) next.push(i - size);
-        if (r + 1 < size) next.push(i + size);
-        for (const j of next) {
-          if (regions[j] >= 0 || seen[j]) continue;
-          seen[j] = true;
-          stack.push(j);
-        }
-      }
+    for (const group of unassignedGroups(regions, size)) {
       if (group.length !== size) continue;
-      const used = new Set(regions.filter((id) => id >= 0));
-      let id = 0;
-      while (used.has(id)) id++;
+      const id = nextRegionId(regions);
       for (const i of group) regions[i] = id;
       board.active = id;
       filled = true;

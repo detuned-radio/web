@@ -279,11 +279,6 @@
           if (regionEditor.drawing()) continue;
           const entry = RULES_DB[rule.type];
           if (!entry || entry.kind !== "user defined") continue;
-          if (entry.decoration) {
-            const decoration = document.createElement("p");
-            decoration.textContent = entry.decoration;
-            rulesText.appendChild(decoration);
-          }
           const text = ruleText(entry, gridSize);
           if (!text) continue;
           const extra = document.createElement("ul");
@@ -319,7 +314,6 @@
           heading.textContent = "User defined";
           constraints.appendChild(heading);
           addConstraint("extra region");
-          constraints.appendChild(extraTools);
           return;
         }
 
@@ -349,12 +343,16 @@
         }
       }
 
-      function setRules(next) {
-        rules = next;
+      function refresh(withRules) {
         drawBoard();
-        showRules();
+        if (withRules) showRules();
         maybeAnalyse();
         render();
+      }
+
+      function setRules(next) {
+        rules = next;
+        refresh(true);
       }
 
       // Last analyse() cost as [x iterations, t ms].
@@ -483,7 +481,7 @@
         showGivenCount();
         for (let i = 0; i < givens.length; i++) {
           const cell = cells[i];
-          cell.classList.toggle("determined", false);
+          cell.classList.remove("determined");
           cell.replaceChildren();
           if (givens[i]) {
             cell.textContent = givens[i];
@@ -620,16 +618,11 @@
           extra: () => rules.some((rule) => rule.type === "extra region"),
           onPaint: () => {
             syncRegionRule();
-            drawBoard();
-            maybeAnalyse();
-            render();
+            refresh(false);
           },
           onConfirm: () => {
             syncRegionRule();
-            drawBoard();
-            showRules();
-            maybeAnalyse();
-            render();
+            refresh(true);
           },
           onEdit: () => {
             analysis = null;
@@ -638,13 +631,10 @@
             render();
           },
           onRemove: () => {
-            setRules(rules.filter((rule) => rule.type !== "extra region"));
+            rules = rules.filter((rule) => rule.type !== "extra region");
             regionEditor.show();
             syncRegionRule();
-            drawBoard();
-            showRules();
-            maybeAnalyse();
-            render();
+            refresh(true);
           },
         });
         regionEditor.bind(overlay);
