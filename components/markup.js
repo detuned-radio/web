@@ -77,9 +77,11 @@ function cellAt(overlay, clientX, clientY) {
   return [...overlay.children].indexOf(cell);
 }
 
-// Drag across cells to fill the next region. A click without a drag still
-// selects the cell. The first cell of a drag that already belongs to the open
-// region starts an erase. A drag does not enter a given.
+// Drag across cells to fill a region. A click without a drag still selects
+// the cell. A drag that starts on a region edits that region, including one
+// that already has the right number of cells. Dragging within the region
+// clears the cells after the first. Dragging from the region onto other cells
+// adds them. A drag that starts on an empty cell fills the region still being drawn.
 function bindRegionDrag(overlay, api) {
   let start = -1;
   let dragging = false;
@@ -109,10 +111,13 @@ function bindRegionDrag(overlay, api) {
     if (!dragging) {
       if (index < 0 || index === start) return;
       dragging = true;
-      regionId = api.openRegion();
-      erase = api.region(start) === regionId;
+      const startRegion = api.region(start);
+      regionId = startRegion >= 0 ? startRegion : api.openRegion();
+      erase = startRegion === regionId && api.region(index) === regionId;
       try { overlay.setPointerCapture(event.pointerId); } catch (error) {}
-      paint(start);
+      // Clearing leaves the first cell, so a drag onto one neighbour removes
+      // that one cell and the region can be tweaked after it is complete.
+      if (!erase) paint(start);
     }
     paint(index);
   });

@@ -168,15 +168,22 @@
       // One region id per cell while Irregular is selected. -1 is unassigned.
       let regions = emptyRegions(9);
       const regionBoards = { 9: regions };
+      // The region a drag on an empty cell continues. A completed region
+      // stays editable by dragging from one of its cells.
+      let activeRegion = 0;
+      const activeRegions = { 9: 0 };
 
-      // The first region that does not yet have size cells.
+      function regionCount(id) {
+        return regions.filter((regionId) => regionId === id).length;
+      }
+
+      // Continue the region being drawn while it is not the right size.
+      // Once it is, an empty drag starts the next unused region.
       function openRegion() {
-        const counts = new Map();
-        for (const id of regions) {
-          if (id >= 0) counts.set(id, (counts.get(id) || 0) + 1);
-        }
+        if (regionCount(activeRegion) !== gridSize) return activeRegion;
+        const used = new Set(regions.filter((id) => id >= 0));
         let id = 0;
-        while ((counts.get(id) || 0) >= gridSize) id++;
+        while (used.has(id)) id++;
         return id;
       }
 
@@ -202,6 +209,8 @@
         savedGivens = savedBoards[size];
         if (!regionBoards[size]) regionBoards[size] = emptyRegions(size);
         regions = regionBoards[size];
+        if (activeRegions[size] == null) activeRegions[size] = 0;
+        activeRegion = activeRegions[size];
       }
 
       // Analysis runs for sizes 6-9, Classic or Irregular. Classic uses boxes
@@ -550,14 +559,15 @@
       }
 
       function paintRegion(index, erase, id) {
-        const count = regions.filter((regionId) => regionId === id).length;
         if (erase) {
           if (regions[index] !== id) return;
           regions[index] = -1;
         } else {
-          if (count >= gridSize || regions[index] === id) return;
+          if (regions[index] === id) return;
           regions[index] = id;
         }
+        activeRegion = id;
+        activeRegions[gridSize] = id;
         syncRegionRule();
         drawBoard();
         maybeAnalyse();
@@ -702,7 +712,7 @@
               <label><input type="radio" name="region" value="classic" checked> Classic</label>
               <label><input type="radio" name="region" value="irregular"> Irregular</label>
             </p>
-            <p id="region-tools" hidden>Drag across cells to fill the next region.</p>
+            <p id="region-tools" hidden>Drag across empty cells to fill a region. Drag from a region to change it.</p>
           </div>
           <div id="constraints"></div>
         </div>
