@@ -1,9 +1,10 @@
 // Search and analysis for a setter puzzle.
-// In the browser, rules.js must already have defined RULES_DB and the helpers.
-// Under Node, this file loads rules.js itself.
+// In the browser, constraints-common.js and constraints-db.js must already
+// have defined the helpers and RULES_DB. Under Node, this file loads them itself.
 
 if (typeof RULES_DB === "undefined") {
-  Object.assign(globalThis, require("./rules.js"));
+  Object.assign(globalThis, require("./constraints-common.js"));
+  Object.assign(globalThis, require("./constraints-db.js"));
 }
 
 // Stop counting after this many solutions, or after TIME_CAP milliseconds.

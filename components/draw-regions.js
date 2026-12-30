@@ -1,7 +1,7 @@
 // Region drawing for Irregular and for extra regions. This mode owns the region
 // maps, the drag, Confirm, and Edit. While it is open, the page leaves other
-// constraints and analysis alone. emptyRegions comes from rules.js, so this
-// file loads after rules.js.
+// constraints and analysis alone. emptyRegions comes from constraints-common.js,
+// so this file loads after that file.
 
 function createRegionEditor(api) {
   function fresh(size) {
