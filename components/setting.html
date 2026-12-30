@@ -281,7 +281,7 @@
           // Argyle and Windoku apply only on 9×9, so they sit in their own group.
           if (kind !== "fixed" || gridSize !== 9) continue;
           const sized = document.createElement("p");
-          sized.textContent = "9x9";
+          sized.textContent = "9×9";
           constraints.appendChild(sized);
           for (const type of Object.keys(RULES_DB)) {
             const entry = RULES_DB[type];
@@ -634,10 +634,10 @@
           <div id="setup">
             <p>Size</p>
             <p class="sizes">
-              <label><input type="radio" name="size" value="6"> 6x6</label>
-              <label><input type="radio" name="size" value="7"> 7x7</label>
-              <label><input type="radio" name="size" value="8"> 8x8</label>
-              <label><input type="radio" name="size" value="9" checked> 9x9</label>
+              <label><input type="radio" name="size" value="6"> 6×6</label>
+              <label><input type="radio" name="size" value="7"> 7×7</label>
+              <label><input type="radio" name="size" value="8"> 8×8</label>
+              <label><input type="radio" name="size" value="9" checked> 9×9</label>
             </p>
             <p>Regions</p>
             <p class="regions">
