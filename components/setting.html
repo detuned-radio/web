@@ -558,7 +558,6 @@
             regionEditor.setKillerTotal(id, total);
           }
           totalDigits = "";
-          finishTotalsIfReady();
         } else if (!settingTotals) {
           totalDigits = "";
         }
@@ -622,13 +621,6 @@
         return house ? cageSumRange(house.length, gridSize) : null;
       }
 
-      function finishTotalsIfReady() {
-        if (!settingTotals || totalDigits) return;
-        if (cagesReady(regionEditor.killerRegions(), regionEditor.killerTotals(), gridSize)) {
-          settingTotals = false;
-        }
-      }
-
       function beginTotals() {
         if (regionEditor.drawing() || !regionEditor.killerConfirmed()) return;
         settingTotals = true;
@@ -648,7 +640,6 @@
         const kept = total >= range.min && total <= range.max ? total : 0;
         regionEditor.setKillerTotal(id, kept);
         if (kept && (totalDigits.length === 2 || total * 10 > range.max)) totalDigits = "";
-        finishTotalsIfReady();
         syncRegionRule();
         refresh(false);
         return true;
@@ -662,10 +653,18 @@
         if (!range || total < range.min || total > range.max) return true;
         regionEditor.setKillerTotal(id, total);
         totalDigits = "";
-        finishTotalsIfReady();
         syncRegionRule();
         refresh(false);
         return true;
+      }
+
+      function confirmTotals() {
+        if (!settingTotals) return;
+        commitTotal();
+        if (!cagesReady(regionEditor.killerRegions(), regionEditor.killerTotals(), gridSize)) return;
+        settingTotals = false;
+        totalDigits = "";
+        refresh(false);
       }
 
       function clearTotal() {
@@ -682,9 +681,13 @@
         const tools = document.getElementById("killer-tools");
         const hint = document.getElementById("killer-hint");
         const setTotals = document.getElementById("set-killer-totals");
+        const confirm = document.getElementById("confirm-killer-totals");
         const confirmed = regionEditor.killerConfirmed() && !regionEditor.drawing();
         hint.hidden = !settingTotals;
         setTotals.hidden = !confirmed || settingTotals;
+        confirm.hidden = !settingTotals;
+        confirm.disabled = !cagesReady(
+          regionEditor.killerRegions(), regionEditor.killerTotals(), gridSize);
         if (settingTotals) tools.hidden = false;
         document.getElementById("analyse").closest("p").hidden =
           regionEditor.drawing() || settingTotals;
@@ -794,6 +797,7 @@
           beginTotals();
           refresh(false);
         });
+        document.getElementById("confirm-killer-totals").addEventListener("click", confirmTotals);
 
         document.addEventListener("keydown", (event) => {
           if (event.key >= "1" && event.key <= "9" && typeTotal(Number(event.key))) {
@@ -916,6 +920,7 @@
           <p id="killer-tools" hidden>
             <span id="killer-hint" hidden>Click a cage and type its total.</span>
             <button type="button" id="edit-killer-cages" hidden>Edit cages</button>
+            <button type="button" id="confirm-killer-totals" hidden>Confirm totals</button>
             <button type="button" id="set-killer-totals" hidden>Set totals</button>
             <button type="button" id="remove-killer-cages" hidden>Remove cages</button>
           </p>

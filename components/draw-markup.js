@@ -174,6 +174,20 @@ function regionNumber(index, size, text) {
   return label;
 }
 
+// A cage total sits in the top-left of its cell, inset by a sixth of the cell,
+// at a quarter of the cell size.
+function cageTotal(index, size, text) {
+  const inset = CELL / 6;
+  const font = CELL / 4;
+  const label = svgEl("text", {
+    x: PAD + (index % size) * CELL + inset,
+    y: PAD + Math.floor(index / size) * CELL + inset + font,
+    "font-size": font,
+  });
+  label.textContent = String(text);
+  return label;
+}
+
 // Pink for a region that is not ready, green for a ready region when asked,
 // and the region number on each assigned cell when numbers are shown.
 function drawRegionDraft(regions, size, showNumbers, shadeComplete) {
