@@ -87,7 +87,8 @@ function propagateHouses(board, houses) {
 
 // One record per constraint. Adding a constraint means adding one record here.
 // wording is shown on the setter. kind is optional: "user defined" or "global".
-// Classic has no kind, so it is listed on its own and cannot be turned off.
+// Classic has no kind. Grid Set-up chooses Classic or Irregular, so classic is
+// not listed as a checkbox. Extra constraints stay under their kinds.
 // solve(board) narrows candidates in place and returns false on contradiction.
 // draw(svg, puzzle, rule) is optional and adds that constraint's marks to the SVG.
 const RULES_DB = {
