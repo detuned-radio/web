@@ -11,6 +11,7 @@
         --determined-color: #2457a0;
         --candidate-color: #666;
         --once-background: #b7e4c7;
+        --few-background: #dce7f5;
         --cell-selected-background: #dce7f5;
       }
       body { font-family: var(--font-family); }
@@ -82,7 +83,8 @@
         align-items: center;
         justify-content: center;
       }
-      .marks span.once {
+      .marks span.once,
+      .marks span.few {
         justify-self: center;
         align-self: center;
       }
@@ -91,7 +93,10 @@
         color: #000;
         background: var(--once-background);
       }
-      .few { color: var(--determined-color); }
+      .few {
+        color: #000;
+        background: var(--few-background);
+      }
       #status {
         box-sizing: border-box;
         width: 100%;
