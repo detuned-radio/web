@@ -117,21 +117,24 @@ const RULES_DB = {
     solve(board) {
       return propagateHouses(board, HOUSES);
     },
+    // Promote the square grid's thin lines at the box boundaries into the thick
+    // group. Each edge is one line, so a box border is not drawn over a cell line.
     draw(svg, puzzle) {
       const box = classicBoxes(puzzle.size);
       if (!box) return;
       const n = puzzle.size;
-      const board = PAD + n * CELL;
-      const thick = svgEl("g", { "stroke-width": MAJOR });
-      for (let c = box.cols; c < n; c += box.cols) {
-        const p = PAD + c * CELL;
-        thick.appendChild(svgEl("line", { x1: p, y1: PAD, x2: p, y2: board }));
+      const parent = svg.querySelector("g");
+      const [thin, thick] = parent.querySelectorAll(":scope > g");
+      const vertical = new Set();
+      const horizontal = new Set();
+      for (let c = box.cols; c < n; c += box.cols) vertical.add(String(PAD + c * CELL));
+      for (let r = box.rows; r < n; r += box.rows) horizontal.add(String(PAD + r * CELL));
+      for (const line of [...thin.querySelectorAll("line")]) {
+        const upright = line.getAttribute("x1") === line.getAttribute("x2");
+        const marks = upright ? vertical : horizontal;
+        const position = upright ? line.getAttribute("x1") : line.getAttribute("y1");
+        if (marks.has(position)) thick.appendChild(line);
       }
-      for (let r = box.rows; r < n; r += box.rows) {
-        const p = PAD + r * CELL;
-        thick.appendChild(svgEl("line", { x1: PAD, y1: p, x2: board, y2: p }));
-      }
-      svg.querySelector("g").appendChild(thick);
     },
   },
   irregular: {

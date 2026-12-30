@@ -15,6 +15,7 @@ function svgEl(name, attrs) {
 }
 
 // Draw the square grid for this size. Outer lines are thick. Inner cell lines are thin.
+// Classic then moves the box-boundary lines into the thick group.
 function drawGrid(svg, n) {
   const board = PAD + n * CELL;
   const thin = svgEl("g", { "stroke-width": MINOR });
