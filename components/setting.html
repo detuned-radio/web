@@ -71,11 +71,13 @@
       .marks span.once {
         justify-self: center;
         align-self: center;
+      }
+      .once {
         font-weight: bold;
         color: #000;
         background: var(--once-background);
       }
-      .marks span.few { color: var(--determined-color); }
+      .few { color: var(--determined-color); }
     </style>
     <!-- rules.js first: solver.js and markup.js use its grid constants and RULES_DB.
          markup.js last: rule draw functions call CELL, PAD, and svgEl from markup.js. -->
@@ -451,9 +453,11 @@
           <div class="cells" id="cells"></div>
         </div>
         <p>
-          <span id="given-count">12 givens</span>
           <button type="button" id="save-givens">Save current givens</button>
           <button type="button" id="reset-saved">Reset to saved</button>
+        </p>
+        <p>
+          <span id="given-count">12 givens</span>
         </p>
       </div>
       <div class="constraints">
@@ -476,7 +480,12 @@
       <label><input type="checkbox" id="analyse"> Turn on solution analysis</label>
       <span id="analyse-cost"></span>
     </p>
+    <p>
+      <span class="once">1</span> 1 solution
+      <span class="few">2</span> 2–10 solutions
+    </p>
     <p id="status"></p>
+    <p>Rules:</p>
     <div id="rules"></div>
   </body>
 </html>
