@@ -14,10 +14,16 @@
         --cell-selected-background: #dce7f5;
       }
       body { font-family: var(--font-family); }
+      .workspace {
+        display: flex;
+        align-items: flex-start;
+        gap: 1.5em;
+      }
       .board {
         position: relative;
         display: inline-block;
       }
+      .constraints p { margin: 0.4em 0; }
       .board svg {
         display: block;
         pointer-events: none;
@@ -100,13 +106,19 @@
       }
 
       function showRules() {
+        const rulesText = document.getElementById("rules");
         const applied = document.getElementById("applied");
-        const extras = document.getElementById("extras");
+        const available = document.getElementById("available");
+        rulesText.replaceChildren();
         applied.replaceChildren();
-        extras.replaceChildren();
+        available.replaceChildren();
         for (const rule of rules) {
+          const wording = document.createElement("p");
+          wording.textContent = RULES_DB[rule.type].wording;
+          rulesText.appendChild(wording);
+
           const line = document.createElement("p");
-          line.textContent = RULES_DB[rule.type].wording;
+          line.textContent = rule.type;
           if (rule.type !== "classic") {
             const remove = document.createElement("button");
             remove.type = "button";
@@ -122,7 +134,7 @@
           add.type = "button";
           add.textContent = type;
           add.addEventListener("click", () => setRules(rules.concat([{ type }])));
-          extras.appendChild(add);
+          available.appendChild(add);
         }
       }
 
@@ -300,11 +312,18 @@
     </script>
   </head>
   <body>
-    <div class="board">
-      <div class="cells" id="cells"></div>
+    <div id="rules"></div>
+    <div class="workspace">
+      <div class="board">
+        <div class="cells" id="cells"></div>
+      </div>
+      <div class="constraints">
+        <p>Applied</p>
+        <div id="applied"></div>
+        <p>Available</p>
+        <div id="available"></div>
+      </div>
     </div>
-    <div id="applied"></div>
-    <p id="extras"></p>
     <p>
       <label><input type="checkbox" id="analyse"> Analyse</label>
       <button type="button" id="reset">Reset</button>
