@@ -184,14 +184,14 @@ function regionNumber(index, size, text) {
   return label;
 }
 
-// A cage total sits in the top-left cell, on the cage outline, at a quarter of
+// A cage total sits in the top-left cell, on the cage outline, at a fifth of
 // the cell size. The cage outline is inset by a twelfth of a cell.
 function cageTotal(index, size, text) {
   const inset = CELL / 12;
   const label = svgEl("text", {
     x: PAD + (index % size) * CELL + inset,
     y: PAD + Math.floor(index / size) * CELL + inset,
-    "font-size": CELL / 4,
+    "font-size": CELL / 5,
   });
   label.textContent = String(text);
   return label;
