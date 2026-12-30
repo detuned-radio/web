@@ -91,6 +91,7 @@
       let svg;
       let highlight;
       let analysis = null;
+      let analysing = false;
 
       function puzzle() {
         return { size: 9, givens: givens.slice(), rules: [{ type: "classic" }] };
@@ -165,17 +166,13 @@
         render();
       }
 
-      function givenCount() {
-        return givens.filter(Boolean).length;
+      function clearAnalysis() {
+        analysis = null;
+        document.getElementById("status").textContent = "";
       }
 
       function maybeAnalyse() {
-        if (givenCount() >= 10) {
-          analysis = analyse(puzzle());
-        } else {
-          analysis = null;
-          document.getElementById("status").textContent = "";
-        }
+        if (analysing) analysis = analyse(puzzle());
       }
 
       function place(n) {
@@ -236,14 +233,18 @@
           }
         });
 
-        document.getElementById("analyse").addEventListener("click", () => {
-          analysis = analyse(puzzle());
+        document.getElementById("analyse").addEventListener("change", (event) => {
+          analysing = event.target.checked;
+          if (analysing) analysis = analyse(puzzle());
+          else clearAnalysis();
           render();
         });
 
         document.getElementById("reset").addEventListener("click", () => {
           for (let i = 0; i < 81; i++) givens[i] = SAMPLE[i];
-          maybeAnalyse();
+          analysing = false;
+          document.getElementById("analyse").checked = false;
+          clearAnalysis();
           render();
         });
 
@@ -257,7 +258,7 @@
       <div class="cells" id="cells"></div>
     </div>
     <p>
-      <button type="button" id="analyse">Analyse</button>
+      <label><input type="checkbox" id="analyse"> Analyse</label>
       <button type="button" id="reset">Reset</button>
       <span id="status"></span>
     </p>
