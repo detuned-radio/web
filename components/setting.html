@@ -572,15 +572,22 @@
           box.addEventListener("change", setSetup);
         }
 
-        // Save and Reset to saved change the digits only. Grid Set-up, extra
-        // constraints, and the Turn on solution analysis checkbox stay as they
-        // are. If that checkbox is on, re-run analysis after the digits change.
+        // Save, Reset to saved, and Clear givens change the digits only. Grid
+        // Set-up, extra constraints, and the Turn on solution analysis checkbox
+        // stay as they are. If that checkbox is on, re-run analysis after the
+        // digits change. Clear givens leaves the saved digits in place.
         document.getElementById("save-givens").addEventListener("click", () => {
           for (let i = 0; i < givens.length; i++) savedGivens[i] = givens[i];
         });
 
         document.getElementById("reset-saved").addEventListener("click", () => {
           for (let i = 0; i < givens.length; i++) givens[i] = savedGivens[i];
+          maybeAnalyse();
+          render();
+        });
+
+        document.getElementById("clear-givens").addEventListener("click", () => {
+          for (let i = 0; i < givens.length; i++) givens[i] = 0;
           maybeAnalyse();
           render();
         });
@@ -604,6 +611,7 @@
         <p>
           <button type="button" id="save-givens">Save current givens</button>
           <button type="button" id="reset-saved">Reset to saved</button>
+          <button type="button" id="clear-givens">Clear givens</button>
         </p>
         <p>
           <span id="given-count">12 givens</span>
