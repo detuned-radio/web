@@ -144,11 +144,11 @@ const ARGYLE_LINES = [
 // The first rules bullet, from the Grid Set-up size and region.
 function regionBullet(size, region) {
   if (region === "irregular") {
-    return "each row, column and marked " + size + "-cell region contains each number exactly once.";
+    return "Each row, column and marked " + size + "-cell region contains each number exactly once.";
   }
   const box = classicBoxes(size);
-  if (!box) return "each row and column contains each number exactly once.";
-  return "each row, column and marked " + box.rows + "×" + box.cols +
+  if (!box) return "Each row and column contains each number exactly once.";
+  return "Each row, column and marked " + box.rows + "×" + box.cols +
     " box contains each number exactly once.";
 }
 
@@ -385,7 +385,7 @@ const RULES_DB = {
   },
   "non-consecutive": {
     kind: "global",
-    wording: "numbers placed in adjacent cells must not be consecutive.",
+    wording: "Numbers placed in adjacent cells must not be consecutive.",
     solve(board) {
       const size = Math.sqrt(board.length);
       const cells = size * size;
@@ -457,7 +457,7 @@ const RULES_DB = {
   },
   "anti-knight": {
     kind: "global",
-    wording: "numbers placed in cells related by a chess Knight's move must be different.",
+    wording: "Numbers placed in cells related by a chess Knight's move must be different.",
     solve(board) {
       const size = Math.sqrt(board.length);
       const cells = size * size;
@@ -493,7 +493,7 @@ const RULES_DB = {
   },
   "no-touch": {
     kind: "global",
-    wording: "numbers placed in cells that meet diagonally at a point must be different.",
+    wording: "Numbers placed in cells that meet diagonally at a point must be different.",
     solve(board) {
       const size = Math.sqrt(board.length);
       const cells = size * size;
@@ -529,7 +529,7 @@ const RULES_DB = {
   diagonal: {
     kind: "fixed",
     wording(size) {
-      return "each marked diagonal contains each number from 1-" + size + " exactly once.";
+      return "Each marked diagonal contains each number from 1-" + size + " exactly once.";
     },
     solve(board) {
       const size = Math.sqrt(board.length);
@@ -583,7 +583,7 @@ const RULES_DB = {
   windoku: {
     kind: "fixed",
     size: 9,
-    wording: "each shaded 3×3 region contains each number from 1-9 exactly once.",
+    wording: "Each shaded 3×3 region contains each number from 1-9 exactly once.",
     solve(board) {
       const size = Math.sqrt(board.length);
       if (size !== 9) return true;
@@ -600,7 +600,7 @@ const RULES_DB = {
   "extra region": {
     kind: "user defined",
     wording(size) {
-      return "each of the shaded regions must also contain each number from 1-" +
+      return "Each of the shaded regions must also contain each number from 1-" +
         size + " exactly once.";
     },
     solve(board, rule) {
