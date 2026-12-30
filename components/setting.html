@@ -26,9 +26,14 @@
         max-width: 12em;
       }
       .rules-column p,
-      #rules p {
+      #rules p,
+      #rules li {
         margin: 0.4em 0 0;
         overflow-wrap: break-word;
+      }
+      #rules ul {
+        margin: 0.2em 0 0;
+        padding-left: 1.2em;
       }
       .rules-column > p:first-child { margin-top: 0; }
       .board-column {
@@ -138,8 +143,11 @@
       // 9×9 Classic, plus any extra constraints that are checked. analysis is
       // the last analyse() result, or null when the Turn on solution analysis
       // checkbox is off or the setup is not supported.
-      const givens = SAMPLE.slice();
-      const savedGivens = SAMPLE.slice();
+      let givens = SAMPLE.slice();
+      let savedGivens = SAMPLE.slice();
+      // Digits for each grid size, kept for this page session. 9×9 starts as the sample.
+      const boards = { 9: givens };
+      const savedBoards = { 9: savedGivens };
       const cells = [];
       let overlay;
       let selected = 0;
@@ -151,10 +159,22 @@
       let region = "classic";
       let rules = [{ type: "classic" }];
 
-      // The current puzzle: { size, givens, rules }. The board and solver stay
-      // on the 9×9 sample. Other sizes and Irregular are UI choices only.
+      // The current puzzle: { size, givens, rules, region }. The solver still
+      // runs only for 9×9 Classic. Other sizes and Irregular are drawn, and
+      // their digits stay on the page.
       function puzzle() {
-        return { size: SIZE, givens: givens.slice(), rules: rules.slice() };
+        return { size: gridSize, givens: givens.slice(), rules: rules.slice(), region: region };
+      }
+
+      function emptyBoard(size) {
+        return Array(size * size).fill(0);
+      }
+
+      function showBoard(size) {
+        if (!boards[size]) boards[size] = emptyBoard(size);
+        if (!savedBoards[size]) savedBoards[size] = emptyBoard(size);
+        givens = boards[size];
+        savedGivens = savedBoards[size];
       }
 
       // Analyse can run only for the current 9×9 Classic sample.
@@ -169,17 +189,51 @@
         rules = analysisSupported() ? [{ type: "classic" }].concat(extras) : extras;
       }
 
+      function ruleText(entry, size) {
+        if (!entry || !entry.wording) return "";
+        return typeof entry.wording === "function" ? entry.wording(size) : entry.wording;
+      }
+
+      function addBullet(list, text) {
+        const item = document.createElement("li");
+        item.textContent = text;
+        list.appendChild(item);
+      }
+
       function showRules() {
         const rulesText = document.getElementById("rules");
         const constraints = document.getElementById("constraints");
         rulesText.replaceChildren();
         constraints.replaceChildren();
+
+        const stem = document.createElement("p");
+        stem.textContent = "Place a number from 1-" + gridSize +
+          " in each empty cell in the grid such that:";
+        rulesText.appendChild(stem);
+
+        const bullets = document.createElement("ul");
+        addBullet(bullets, regionBullet(gridSize, region));
         for (const rule of rules) {
-          const text = RULES_DB[rule.type].wording;
+          const entry = RULES_DB[rule.type];
+          if (!entry || entry.kind !== "global") continue;
+          const text = ruleText(entry, gridSize);
+          if (text) addBullet(bullets, text);
+        }
+        rulesText.appendChild(bullets);
+
+        for (const rule of rules) {
+          const entry = RULES_DB[rule.type];
+          if (!entry || entry.kind !== "user defined") continue;
+          if (entry.decoration) {
+            const decoration = document.createElement("p");
+            decoration.textContent = entry.decoration;
+            rulesText.appendChild(decoration);
+          }
+          const text = ruleText(entry, gridSize);
           if (!text) continue;
-          const wording = document.createElement("p");
-          wording.textContent = text;
-          rulesText.appendChild(wording);
+          const extra = document.createElement("ul");
+          addBullet(extra, text);
+          rulesText.appendChild(extra);
         }
 
         function addConstraint(type) {
@@ -298,13 +352,13 @@
           !analysis.capped &&
           analysis.counts &&
           selected >= 0 &&
-          selected < CELLS &&
+          selected < givens.length &&
           !givens[selected] &&
           analysis.candidates[selected].length > 1;
         if (!showCandidates) return;
 
-        const row = Math.floor(selected / SIZE) + 1;
-        const col = (selected % SIZE) + 1;
+        const row = Math.floor(selected / gridSize) + 1;
+        const col = (selected % gridSize) + 1;
         addStatusLine(status, "Candidates for R" + row + "C" + col + " are:");
         const list = document.createElement("ul");
         for (const d of analysis.candidates[selected]) {
@@ -329,7 +383,7 @@
 
       function render() {
         showGivenCount();
-        for (let i = 0; i < CELLS; i++) {
+        for (let i = 0; i < givens.length; i++) {
           const cell = cells[i];
           cell.classList.toggle("determined", false);
           cell.replaceChildren();
@@ -341,7 +395,7 @@
           } else if (analysis) {
             const marks = document.createElement("div");
             marks.className = "marks";
-            for (let d = 1; d <= SIZE; d++) {
+            for (let d = 1; d <= gridSize; d++) {
               const mark = document.createElement("span");
               if (analysis.candidates[i].includes(d)) {
                 mark.textContent = d;
@@ -358,15 +412,15 @@
         }
         showStatus();
         const area = svg.getElementById("cells");
-        const size = area.width.baseVal.value / SIZE;
-        highlight.setAttribute("x", area.x.baseVal.value + (selected % SIZE) * size);
-        highlight.setAttribute("y", area.y.baseVal.value + Math.floor(selected / SIZE) * size);
+        const size = area.width.baseVal.value / gridSize;
+        highlight.setAttribute("x", area.x.baseVal.value + (selected % gridSize) * size);
+        highlight.setAttribute("y", area.y.baseVal.value + Math.floor(selected / gridSize) * size);
         highlight.setAttribute("width", size);
         highlight.setAttribute("height", size);
       }
 
       function select(i) {
-        selected = Math.max(0, Math.min(CELLS - 1, i));
+        selected = Math.max(0, Math.min(givens.length - 1, i));
         cells[selected].focus();
         render();
       }
@@ -394,25 +448,34 @@
         render();
       }
 
-      function showSetupNote() {
-        const note = document.getElementById("setup-note");
-        if (region !== "classic" || gridSize === 9) {
-          note.textContent = "";
-          return;
+      function buildCells() {
+        overlay.replaceChildren();
+        cells.length = 0;
+        overlay.style.gridTemplateColumns = "repeat(" + gridSize + ", 1fr)";
+        overlay.style.gridTemplateRows = "repeat(" + gridSize + ", 1fr)";
+        for (let i = 0; i < gridSize * gridSize; i++) {
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.className = "cell";
+          cell.addEventListener("click", () => select(i));
+          overlay.appendChild(cell);
+          cells.push(cell);
         }
-        if (gridSize === 6) note.textContent = "Classic boxes are 2×3.";
-        else if (gridSize === 8) note.textContent = "Classic boxes are 2×4.";
-        else note.textContent = "7×7 has no standard classic boxes.";
       }
 
       function setSetup() {
         const sizeBox = document.querySelector('input[name="size"]:checked');
         const regionBox = document.querySelector('input[name="region"]:checked');
-        gridSize = Number(sizeBox.value);
+        const nextSize = Number(sizeBox.value);
         region = regionBox.value;
+        if (nextSize !== gridSize) {
+          gridSize = nextSize;
+          showBoard(gridSize);
+          selected = 0;
+          buildCells();
+        }
         syncClassicRule();
-        showSetupNote();
-        drawBoard();
+        alignOverlay();
         showRules();
         maybeAnalyse();
         render();
@@ -420,12 +483,7 @@
 
       function drawBoard() {
         if (svg) svg.remove();
-        // The current board is still the 9×9 classic grid. Irregular adds no drawing.
-        const board = puzzle();
-        if (!board.rules.some((rule) => rule.type === "classic")) {
-          board.rules = [{ type: "classic" }].concat(board.rules);
-        }
-        svg = draw(board);
+        svg = draw(puzzle());
         highlight = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         highlight.setAttribute(
           "fill",
@@ -443,23 +501,16 @@
         overlay.style.top = (area.y.baseVal.value / view.height * 100) + "%";
         overlay.style.width = (area.width.baseVal.value / view.width * 100) + "%";
         overlay.style.height = (area.height.baseVal.value / view.height * 100) + "%";
-        const cellSize = overlay.getBoundingClientRect().width / SIZE;
+        const cellSize = overlay.getBoundingClientRect().width / gridSize;
         document.documentElement.style.setProperty("--cell-size", cellSize + "px");
       }
 
       document.addEventListener("DOMContentLoaded", () => {
         overlay = document.getElementById("cells");
-        for (let i = 0; i < CELLS; i++) {
-          const cell = document.createElement("button");
-          cell.type = "button";
-          cell.className = "cell";
-          cell.addEventListener("click", () => select(i));
-          overlay.appendChild(cell);
-          cells.push(cell);
-        }
+        buildCells();
 
         document.addEventListener("keydown", (event) => {
-          if (event.key >= "1" && event.key <= String(SIZE)) {
+          if (event.key >= "1" && event.key <= String(gridSize)) {
             place(Number(event.key));
             event.preventDefault();
           } else if (event.key === "Backspace" || event.key === "Delete" || event.key === "0") {
@@ -472,10 +523,10 @@
             select(selected + 1);
             event.preventDefault();
           } else if (event.key === "ArrowUp") {
-            select(selected - SIZE);
+            select(selected - gridSize);
             event.preventDefault();
           } else if (event.key === "ArrowDown") {
-            select(selected + SIZE);
+            select(selected + gridSize);
             event.preventDefault();
           }
         });
@@ -498,17 +549,16 @@
         // constraints, and the Turn on solution analysis checkbox stay as they
         // are. If that checkbox is on, re-run analysis after the digits change.
         document.getElementById("save-givens").addEventListener("click", () => {
-          for (let i = 0; i < CELLS; i++) savedGivens[i] = givens[i];
+          for (let i = 0; i < givens.length; i++) savedGivens[i] = givens[i];
         });
 
         document.getElementById("reset-saved").addEventListener("click", () => {
-          for (let i = 0; i < CELLS; i++) givens[i] = savedGivens[i];
+          for (let i = 0; i < givens.length; i++) givens[i] = savedGivens[i];
           maybeAnalyse();
           render();
         });
 
         alignOverlay();
-        showSetupNote();
         showRules();
         select(SAMPLE.findIndex((n) => n === 0));
       });
@@ -547,7 +597,6 @@
           <p>Regions</p>
           <label><input type="radio" name="region" value="classic" checked> Classic</label>
           <label><input type="radio" name="region" value="irregular"> Irregular</label>
-          <p id="setup-note"></p>
         </div>
         <div id="constraints"></div>
       </div>

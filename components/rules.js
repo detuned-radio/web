@@ -85,39 +85,64 @@ function propagateHouses(board, houses) {
   return true;
 }
 
+// Classic box shape for a square grid. 7×7 has no standard classic boxes.
+function classicBoxes(size) {
+  if (size === 6) return { rows: 2, cols: 3 };
+  if (size === 8) return { rows: 2, cols: 4 };
+  if (size === 9) return { rows: 3, cols: 3 };
+  return null;
+}
+
+// The first rules bullet, from the Grid Set-up size and region.
+function regionBullet(size, region) {
+  if (region === "irregular") {
+    return "each row, column and marked " + size + "-cell region contains each number exactly once.";
+  }
+  const box = classicBoxes(size);
+  if (!box) return "each row and column contains each number exactly once.";
+  return "each row, column and marked " + box.rows + "×" + box.cols +
+    " box contains each number exactly once.";
+}
+
 // One record per constraint. Adding a constraint means adding one record here.
-// wording is shown on the setter. kind is optional: "user defined" or "global".
-// Classic has no kind. Grid Set-up chooses Classic or Irregular, so classic is
-// not listed as a checkbox. Extra constraints stay under their kinds.
+// wording is the rules bullet. decoration is the sentence that introduces a
+// user-defined mark. kind is optional: "user defined" or "global".
+// Classic and irregular have no kind. Grid Set-up chooses them, so they are
+// not listed as checkboxes. Extra constraints stay under their kinds.
 // solve(board) narrows candidates in place and returns false on contradiction.
 // draw(svg, puzzle, rule) is optional and adds that constraint's marks to the SVG.
 const RULES_DB = {
   classic: {
-    wording:
-      "Place a number from 1-9 in each empty cell in the grid such that each row, column and marked 3×3 box contains each number exactly once.",
+    wording: regionBullet,
     solve(board) {
       return propagateHouses(board, HOUSES);
     },
     draw(svg, puzzle) {
+      const box = classicBoxes(puzzle.size);
+      if (!box) return;
       const n = puzzle.size;
       const board = PAD + n * CELL;
-      const thin = svgEl("g", { "stroke-width": MINOR });
       const thick = svgEl("g", { "stroke-width": MAJOR });
-
-      for (let i = 0; i <= n; i++) {
-        const p = PAD + i * CELL;
-        const line = i % 3 === 0 ? thick : thin;
-        line.appendChild(svgEl("line", { x1: p, y1: PAD, x2: p, y2: board }));
-        line.appendChild(svgEl("line", { x1: PAD, y1: p, x2: board, y2: p }));
+      for (let c = box.cols; c < n; c += box.cols) {
+        const p = PAD + c * CELL;
+        thick.appendChild(svgEl("line", { x1: p, y1: PAD, x2: p, y2: board }));
       }
-
-      svg.querySelector("g").append(thin, thick);
+      for (let r = box.rows; r < n; r += box.rows) {
+        const p = PAD + r * CELL;
+        thick.appendChild(svgEl("line", { x1: PAD, y1: p, x2: board, y2: p }));
+      }
+      svg.querySelector("g").appendChild(thick);
     },
+  },
+  irregular: {
+    wording: regionBullet,
   },
   diagonal: {
     kind: "user defined",
-    wording:
-      "Each marked diagonal must also contain each number from 1-9 exactly once.",
+    decoration: "There are marked diagonals in the grid.",
+    wording(size) {
+      return "each marked diagonal contains each number from 1-" + size + " exactly once.";
+    },
     solve(board) {
       const diagonals = [
         [...Array(SIZE)].map((_, i) => i * SIZE + i),
@@ -142,7 +167,7 @@ const RULES_DB = {
   },
   "non-consecutive": {
     kind: "global",
-    wording: "Numbers placed in adjacent cells must not be consecutive.",
+    wording: "numbers placed in adjacent cells must not be consecutive.",
     solve(board) {
       let changed = true;
       while (changed) {
@@ -175,7 +200,7 @@ const RULES_DB = {
   },
   "anti-knight": {
     kind: "global",
-    wording: "Numbers placed in cells related by a chess Knight's move must be different.",
+    wording: "numbers placed in cells related by a chess Knight's move must be different.",
     solve(board) {
       // A knight's move is 2 cells in one direction and 1 cell perpendicular.
       const knight = [
@@ -209,7 +234,7 @@ const RULES_DB = {
   },
   "no-touch": {
     kind: "global",
-    wording: "Numbers placed in cells that meet diagonally at a point must be different.",
+    wording: "numbers placed in cells that meet diagonally at a point must be different.",
     solve(board) {
       // Cells that meet diagonally share a corner, one step in each direction.
       const touch = [
@@ -249,6 +274,8 @@ const RULES_DB = {
 if (typeof module !== "undefined") {
   module.exports = {
     RULES_DB,
+    classicBoxes,
+    regionBullet,
     SIZE,
     CELLS,
     ALL,
