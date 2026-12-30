@@ -128,109 +128,18 @@ function propagateNoRepeat(board, groups, size) {
   return true;
 }
 
-// 9×9 argyle marks, matching the reference grid. \ is top-left to bottom-right,
-// / is bottom-left to top-right, X is both, and . is unmarked. Other sizes have
-// no argyle pattern.
-const ARGYLE_MARKS = [
-  ".\\..X../.",
-  "\\.\\/.\\/./",
-  ".\\/\\./\\/.",
-  "./\\.X./\\.",
-  "X..X.X..X",
-  ".\\/.X.\\/.",
-  "./\\/.\\/\\.",
-  "/./\\./\\.\\",
-  "./..X..\\.",
+// 9×9 argyle lines. Each line lists the cells it marks and the drawn endpoints.
+// An end on the outer board is inset by 8, matching the diagonal marks.
+const ARGYLE_LINES = [
+  { cells: [1, 11, 21, 31, 41, 51, 61, 71], x1: 57.5, y1: 9.5, x2: 425.5, y2: 377.5 },
+  { cells: [4, 14, 24, 34, 44], x1: 201.5, y1: 9.5, x2: 425.5, y2: 233.5 },
+  { cells: [9, 19, 29, 39, 49, 59, 69, 79], x1: 9.5, y1: 57.5, x2: 377.5, y2: 425.5 },
+  { cells: [36, 46, 56, 66, 76], x1: 9.5, y1: 201.5, x2: 233.5, y2: 425.5 },
+  { cells: [4, 12, 20, 28, 36], x1: 233.5, y1: 9.5, x2: 9.5, y2: 233.5 },
+  { cells: [7, 15, 23, 31, 39, 47, 55, 63], x1: 377.5, y1: 9.5, x2: 9.5, y2: 377.5 },
+  { cells: [17, 25, 33, 41, 49, 57, 65, 73], x1: 425.5, y1: 57.5, x2: 57.5, y2: 425.5 },
+  { cells: [44, 52, 60, 68, 76], x1: 425.5, y1: 201.5, x2: 201.5, y2: 425.5 },
 ];
-
-function argyleHas(mark, slash) {
-  return mark === "X" || mark === slash;
-}
-
-// Connected chains of 9×9 cells that share one argyle diagonal direction.
-// A \ chain steps down-right. A / chain steps down-left.
-function argyleChains() {
-  const n = 9;
-  const chains = [];
-  function collect(slash, dr, dc) {
-    const seen = Array(n * n).fill(false);
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (seen[r * n + c] || !argyleHas(ARGYLE_MARKS[r][c], slash)) continue;
-        let sr = r;
-        let sc = c;
-        while (true) {
-          const pr = sr - dr;
-          const pc = sc - dc;
-          if (pr < 0 || pr >= n || pc < 0 || pc >= n) break;
-          if (!argyleHas(ARGYLE_MARKS[pr][pc], slash)) break;
-          sr = pr;
-          sc = pc;
-        }
-        const cells = [];
-        let cr = sr;
-        let cc = sc;
-        while (cr >= 0 && cr < n && cc >= 0 && cc < n &&
-            argyleHas(ARGYLE_MARKS[cr][cc], slash)) {
-          const i = cr * n + cc;
-          seen[i] = true;
-          cells.push(i);
-          cr += dr;
-          cc += dc;
-        }
-        chains.push({ slash, cells });
-      }
-    }
-  }
-  collect("\\", 1, 1);
-  collect("/", 1, -1);
-  return chains;
-}
-
-// Endpoints of one argyle chain. A free end on the outer board is inset by 8,
-// matching the diagonal marks. Internal joins stay on the shared cell corner.
-function argyleChainLine(chain) {
-  const n = 9;
-  const inset = 8;
-  const first = chain.cells[0];
-  const last = chain.cells[chain.cells.length - 1];
-  const r0 = Math.floor(first / n);
-  const c0 = first % n;
-  const r1 = Math.floor(last / n);
-  const c1 = last % n;
-  let x1;
-  let y1;
-  let x2;
-  let y2;
-  if (chain.slash === "\\") {
-    x1 = PAD + c0 * CELL;
-    y1 = PAD + r0 * CELL;
-    x2 = PAD + (c1 + 1) * CELL;
-    y2 = PAD + (r1 + 1) * CELL;
-    if (r0 === 0 || c0 === 0) {
-      x1 += inset;
-      y1 += inset;
-    }
-    if (r1 === n - 1 || c1 === n - 1) {
-      x2 -= inset;
-      y2 -= inset;
-    }
-  } else {
-    x1 = PAD + (c0 + 1) * CELL;
-    y1 = PAD + r0 * CELL;
-    x2 = PAD + c1 * CELL;
-    y2 = PAD + (r1 + 1) * CELL;
-    if (r0 === 0 || c0 === n - 1) {
-      x1 -= inset;
-      y1 += inset;
-    }
-    if (r1 === n - 1 || c1 === 0) {
-      x2 += inset;
-      y2 -= inset;
-    }
-  }
-  return { x1, y1, x2, y2 };
-}
 
 // The first rules bullet, from the Grid Set-up size and region.
 function regionBullet(size, region) {
@@ -461,6 +370,43 @@ const RULES_DB = {
       return true;
     },
   },
+  "diagonally non-consecutive": {
+    kind: "global",
+    wording: "Numbers placed in cells that meet diagonally at a point must not be consecutive.",
+    solve(board) {
+      const size = Math.sqrt(board.length);
+      const cells = size * size;
+      const touch = [
+        [1, 1], [1, -1], [-1, 1], [-1, -1],
+      ];
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (let i = 0; i < cells; i++) {
+          if (board[i] === 0) return false;
+          const digit = onlyDigit(board[i], size);
+          if (!digit) continue;
+          const row = Math.floor(i / size);
+          const col = i % size;
+          for (const [dr, dc] of touch) {
+            const r = row + dr;
+            const c = col + dc;
+            if (r < 0 || r >= size || c < 0 || c >= size) continue;
+            const j = r * size + c;
+            for (const adj of [digit - 1, digit + 1]) {
+              if (adj < 1 || adj > size) continue;
+              if (board[j] & bit(adj)) {
+                if (onlyDigit(board[j], size)) return false;
+                board[j] &= ~bit(adj);
+                changed = true;
+              }
+            }
+          }
+        }
+      }
+      return true;
+    },
+  },
   "anti-knight": {
     kind: "global",
     wording: "numbers placed in cells related by a chess Knight's move must be different.",
@@ -563,15 +509,12 @@ const RULES_DB = {
   argyle: {
     kind: "fixed",
     size: 9,
-    wording: "each marked argyle diagonal does not repeat a number.",
+    wording: "Numbers must not repeat on marked lines.",
     solve(board) {
       const size = Math.sqrt(board.length);
-      // Only the 9×9 reference pattern is defined. Other sizes add no constraint.
+      // Only the 9×9 lines are defined. Other sizes add no constraint.
       if (size !== 9) return true;
-      const groups = argyleChains()
-        .map((chain) => chain.cells)
-        .filter((cells) => cells.length > 1);
-      return propagateNoRepeat(board, groups, size);
+      return propagateNoRepeat(board, ARGYLE_LINES.map((line) => line.cells), size);
     },
     draw(svg, puzzle) {
       if (puzzle.size !== 9) return;
@@ -581,8 +524,10 @@ const RULES_DB = {
         "stroke-width": 6,
         "stroke-linecap": "round",
       });
-      for (const chain of argyleChains()) {
-        g.appendChild(svgEl("line", argyleChainLine(chain)));
+      for (const line of ARGYLE_LINES) {
+        g.appendChild(svgEl("line", {
+          x1: line.x1, y1: line.y1, x2: line.x2, y2: line.y2,
+        }));
       }
       svg.querySelector('g[stroke="#000"]').before(g);
     },
