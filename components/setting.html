@@ -165,23 +165,29 @@
       let gridSize = 9;
       let region = "classic";
       let rules = [{ type: "classic" }];
-      // Drawn irregular borders for the current size. Regions are read from these.
-      let borders = emptyBorders(9);
-      const borderBoards = { 9: borders };
+      // One region id per cell while Irregular is selected. -1 is unassigned.
+      let regions = emptyRegions(9);
+      const regionBoards = { 9: regions };
 
-      function regions() {
-        return regionsFromBorders(borders, gridSize);
+      // The first region that does not yet have size cells.
+      function openRegion() {
+        const counts = new Map();
+        for (const id of regions) {
+          if (id >= 0) counts.set(id, (counts.get(id) || 0) + 1);
+        }
+        let id = 0;
+        while ((counts.get(id) || 0) >= gridSize) id++;
+        return id;
       }
 
-      // The current puzzle: { size, givens, rules, region, borders, regions }.
+      // The current puzzle: { size, givens, rules, region, regions }.
       function puzzle() {
         return {
           size: gridSize,
           givens: givens.slice(),
           rules: rules.slice(),
           region: region,
-          borders: borders,
-          regions: regions(),
+          regions: regions.slice(),
         };
       }
 
@@ -194,8 +200,8 @@
         if (!savedBoards[size]) savedBoards[size] = emptyBoard(size);
         givens = boards[size];
         savedGivens = savedBoards[size];
-        if (!borderBoards[size]) borderBoards[size] = emptyBorders(size);
-        borders = borderBoards[size];
+        if (!regionBoards[size]) regionBoards[size] = emptyRegions(size);
+        regions = regionBoards[size];
       }
 
       // Analysis runs for sizes 6-9, Classic or Irregular. Classic uses boxes
@@ -204,7 +210,7 @@
       function analysisSupported() {
         if (gridSize < 6 || gridSize > 9) return false;
         if (region === "classic") return true;
-        return region === "irregular" && regionsComplete(regions(), gridSize);
+        return region === "irregular" && regionsComplete(regions, gridSize);
       }
 
       // Keep the current region applied while analysis is supported. Extra
@@ -217,7 +223,7 @@
           return !entry || !entry.size || entry.size === gridSize;
         });
         const current = region === "irregular"
-          ? { type: "irregular", regions: regions() }
+          ? { type: "irregular", regions: regions }
           : { type: region };
         rules = [current].concat(extras);
       }
@@ -366,7 +372,7 @@
 
         let lead = "";
         let countMessage = "";
-        if (analysing && region === "irregular" && !regionsComplete(regions(), gridSize)) {
+        if (analysing && region === "irregular" && !regionsComplete(regions, gridSize)) {
           lead = "Some regions are not the right size. Each region needs exactly " +
             gridSize + " cells before analysis can run.";
         } else if (analysing && !analysisSupported()) {
@@ -543,19 +549,15 @@
         document.getElementById("region-tools").hidden = region !== "irregular";
       }
 
-      function borderOn(edge) {
-        const index = edge.kind === "upright"
-          ? uprightIndex(gridSize, edge.r, edge.c)
-          : flatIndex(gridSize, edge.r, edge.c);
-        return borders[edge.kind][index];
-      }
-
-      function setBorder(edge, on) {
-        const index = edge.kind === "upright"
-          ? uprightIndex(gridSize, edge.r, edge.c)
-          : flatIndex(gridSize, edge.r, edge.c);
-        if (borders[edge.kind][index] === on) return;
-        borders[edge.kind][index] = on;
+      function paintRegion(index, erase, id) {
+        const count = regions.filter((regionId) => regionId === id).length;
+        if (erase) {
+          if (regions[index] !== id) return;
+          regions[index] = -1;
+        } else {
+          if (count >= gridSize || regions[index] === id) return;
+          regions[index] = id;
+        }
         syncRegionRule();
         drawBoard();
         maybeAnalyse();
@@ -591,11 +593,11 @@
       document.addEventListener("DOMContentLoaded", () => {
         overlay = document.getElementById("cells");
         buildCells();
-        bindBorderDraw(overlay, {
+        bindRegionDrag(overlay, {
           active: () => region === "irregular",
-          size: () => gridSize,
-          on: borderOn,
-          set: setBorder,
+          region: (index) => regions[index],
+          openRegion: openRegion,
+          paint: paintRegion,
         });
 
         document.addEventListener("keydown", (event) => {
@@ -700,7 +702,7 @@
               <label><input type="radio" name="region" value="classic" checked> Classic</label>
               <label><input type="radio" name="region" value="irregular"> Irregular</label>
             </p>
-            <p id="region-tools" hidden>Drag along the grid lines to draw region borders.</p>
+            <p id="region-tools" hidden>Drag across cells to fill the next region.</p>
           </div>
           <div id="constraints"></div>
         </div>

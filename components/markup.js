@@ -70,70 +70,56 @@ function draw(puzzle) {
   return svg;
 }
 
-// Find the internal grid edge under a point on the cell overlay. Returns null
-// when the point is in the middle of a cell, so a click can still select it.
-function edgeAt(overlay, size, clientX, clientY) {
-  const box = overlay.getBoundingClientRect();
-  const x = (clientX - box.left) / box.width * size;
-  const y = (clientY - box.top) / box.height * size;
-  const col = Math.floor(x);
-  const row = Math.floor(y);
-  const near = 0.22;
-  const vertical = Math.abs(x - Math.round(x));
-  const horizontal = Math.abs(y - Math.round(y));
-  if (vertical <= near && vertical <= horizontal) {
-    const edgeCol = Math.round(x) - 1;
-    if (edgeCol < 0 || edgeCol >= size - 1 || row < 0 || row >= size) return null;
-    return { kind: "upright", r: row, c: edgeCol };
-  }
-  if (horizontal <= near) {
-    const edgeRow = Math.round(y) - 1;
-    if (edgeRow < 0 || edgeRow >= size - 1 || col < 0 || col >= size) return null;
-    return { kind: "flat", r: edgeRow, c: col };
-  }
-  return null;
+function cellAt(overlay, clientX, clientY) {
+  const node = document.elementFromPoint(clientX, clientY);
+  const cell = node && node.closest ? node.closest(".cell") : null;
+  if (!cell || !overlay.contains(cell)) return -1;
+  return [...overlay.children].indexOf(cell);
 }
 
-function edgeKey(edge) {
-  return edge.kind + ":" + edge.r + ":" + edge.c;
-}
-
-// Drag along internal grid lines to draw or clear region borders. The first
-// edge sets whether the drag draws or clears. A drag does not enter a given.
-function bindBorderDraw(overlay, api) {
-  let drawing = false;
-  let drawOn = false;
+// Drag across cells to fill the next region. A click without a drag still
+// selects the cell. The first cell of a drag that already belongs to the open
+// region starts an erase. A drag does not enter a given.
+function bindRegionDrag(overlay, api) {
+  let start = -1;
+  let dragging = false;
+  let erase = false;
+  let regionId = -1;
   const seen = new Set();
 
-  function apply(event) {
-    const edge = edgeAt(overlay, api.size(), event.clientX, event.clientY);
-    if (!edge) return;
-    const key = edgeKey(edge);
-    if (seen.has(key)) return;
-    seen.add(key);
-    api.set(edge, drawOn);
+  function paint(index) {
+    if (index < 0 || seen.has(index)) return;
+    seen.add(index);
+    api.paint(index, erase, regionId);
   }
 
   overlay.addEventListener("pointerdown", (event) => {
     if (!api.active()) return;
-    const edge = edgeAt(overlay, api.size(), event.clientX, event.clientY);
-    if (!edge) return;
-    drawing = true;
-    drawOn = !api.on(edge);
+    const index = cellAt(overlay, event.clientX, event.clientY);
+    if (index < 0) return;
+    start = index;
+    dragging = false;
+    erase = false;
     seen.clear();
-    try { overlay.setPointerCapture(event.pointerId); } catch (error) {}
-    apply(event);
-    event.preventDefault();
   });
 
   overlay.addEventListener("pointermove", (event) => {
-    if (!drawing || !api.active()) return;
-    apply(event);
+    if (start < 0 || !api.active()) return;
+    const index = cellAt(overlay, event.clientX, event.clientY);
+    if (!dragging) {
+      if (index < 0 || index === start) return;
+      dragging = true;
+      regionId = api.openRegion();
+      erase = api.region(start) === regionId;
+      try { overlay.setPointerCapture(event.pointerId); } catch (error) {}
+      paint(start);
+    }
+    paint(index);
   });
 
   function stop() {
-    if (!drawing) return;
-    drawing = false;
+    start = -1;
+    dragging = false;
     seen.clear();
   }
 
