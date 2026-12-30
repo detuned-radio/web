@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Set a sudoku</title>
+    <style>
+      :root {
+        --cell-size: 48px;
+        --font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+        --given-color: #000;
+        --determined-color: #2457a0;
+        --candidate-color: #666;
+        --cell-selected-background: #dce7f5;
+        --grid-color: #000;
+      }
+      body { font-family: var(--font-family); }
+      .board {
+        display: grid;
+        grid-template-columns: repeat(9, var(--cell-size));
+        grid-template-rows: repeat(9, var(--cell-size));
+        width: max-content;
+        border: 3px solid var(--grid-color);
+      }
+      .cell {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        border-right: 1px solid var(--grid-color);
+        border-bottom: 1px solid var(--grid-color);
+        background: #fff;
+        font-family: var(--font-family);
+        font-size: calc(var(--cell-size) * 2 / 3);
+        color: var(--given-color);
+        line-height: 1;
+        cursor: pointer;
+        appearance: none;
+      }
+      .cell:nth-child(3n) { border-right-width: 3px; }
+      .cell:nth-child(n+19):nth-child(-n+27),
+      .cell:nth-child(n+46):nth-child(-n+54),
+      .cell:nth-child(n+73) { border-bottom-width: 3px; }
+      .cell.determined { color: var(--determined-color); }
+      .cell.selected { background: var(--cell-selected-background); }
+      .marks {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        width: 90%;
+        height: 90%;
+        color: var(--candidate-color);
+        font-size: calc(var(--cell-size) * 0.22);
+      }
+      .marks span {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+    </style>
+    <script src="solver.js"></script>
+    <script>
+      const SAMPLE = [
+        5, 3, 0, 0, 7, 0, 0, 0, 0,
+        6, 0, 0, 1, 9, 5, 0, 0, 0,
+        0, 9, 8, 0, 0, 0, 0, 6, 0,
+        8, 0, 0, 0, 6, 0, 0, 0, 3,
+        4, 0, 0, 8, 0, 3, 0, 0, 1,
+        7, 0, 0, 0, 2, 0, 0, 0, 6,
+        0, 6, 0, 0, 0, 0, 2, 8, 0,
+        0, 0, 0, 4, 1, 9, 0, 0, 5,
+        0, 0, 0, 0, 0, 0, 0, 7, 9,
+      ];
+
+      const givens = SAMPLE.slice();
+      const cells = [];
+      let selected = 0;
+      let analysis = null;
+
+      function puzzle() {
+        return { size: 9, givens: givens.slice(), rules: [{ type: "classic" }] };
+      }
+
+      function render() {
+        for (let i = 0; i < 81; i++) {
+          const cell = cells[i];
+          cell.classList.toggle("selected", i === selected);
+          cell.classList.toggle("determined", false);
+          cell.replaceChildren();
+          if (givens[i]) {
+            cell.textContent = givens[i];
+          } else if (analysis && analysis.determined[i]) {
+            cell.textContent = analysis.determined[i];
+            cell.classList.add("determined");
+          } else if (analysis) {
+            const marks = document.createElement("div");
+            marks.className = "marks";
+            for (let d = 1; d <= 9; d++) {
+              const mark = document.createElement("span");
+              mark.textContent = analysis.candidates[i].includes(d) ? d : "";
+              marks.appendChild(mark);
+            }
+            cell.appendChild(marks);
+          }
+        }
+      }
+
+      function select(i) {
+        selected = Math.max(0, Math.min(80, i));
+        cells[selected].focus();
+        render();
+      }
+
+      function place(n) {
+        givens[selected] = n;
+        analysis = null;
+        document.getElementById("status").textContent = "";
+        render();
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        const board = document.getElementById("board");
+        for (let i = 0; i < 81; i++) {
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.className = "cell";
+          cell.addEventListener("click", () => select(i));
+          board.appendChild(cell);
+          cells.push(cell);
+        }
+
+        document.addEventListener("keydown", (event) => {
+          if (event.key >= "1" && event.key <= "9") {
+            place(Number(event.key));
+            event.preventDefault();
+          } else if (event.key === "Backspace" || event.key === "Delete" || event.key === "0") {
+            place(0);
+            event.preventDefault();
+          } else if (event.key === "ArrowLeft") {
+            select(selected - 1);
+            event.preventDefault();
+          } else if (event.key === "ArrowRight") {
+            select(selected + 1);
+            event.preventDefault();
+          } else if (event.key === "ArrowUp") {
+            select(selected - 9);
+            event.preventDefault();
+          } else if (event.key === "ArrowDown") {
+            select(selected + 9);
+            event.preventDefault();
+          }
+        });
+
+        document.getElementById("analyse").addEventListener("click", () => {
+          analysis = analyse(puzzle());
+          const count = analysis.capped
+            ? analysis.solutionCount + "+"
+            : String(analysis.solutionCount);
+          document.getElementById("status").textContent =
+            analysis.solutionCount === 0
+              ? "No solution"
+              : analysis.solutionCount === 1
+                ? "1 solution"
+                : count + " solutions";
+          render();
+        });
+
+        document.getElementById("reset").addEventListener("click", () => {
+          for (let i = 0; i < 81; i++) givens[i] = SAMPLE[i];
+          analysis = null;
+          document.getElementById("status").textContent = "";
+          render();
+        });
+
+        render();
+        select(SAMPLE.findIndex((n) => n === 0));
+      });
+    </script>
+  </head>
+  <body>
+    <div class="board" id="board"></div>
+    <p>
+      <button type="button" id="analyse">Analyse</button>
+      <button type="button" id="reset">Reset</button>
+      <span id="status"></span>
+    </p>
+  </body>
+</html>
