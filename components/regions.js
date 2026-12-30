@@ -31,7 +31,9 @@ function createRegionEditor(api) {
     const irregular = api.irregular();
     document.getElementById("region-tools").hidden = !irregular;
     document.getElementById("region-hint").hidden = !drawingRegions;
+    document.getElementById("region-break").hidden = !drawingRegions;
     document.getElementById("confirm-regions").hidden = !drawingRegions;
+    document.getElementById("confirm-regions").disabled = !regionsComplete(regions, api.size());
     document.getElementById("edit-regions").hidden = drawingRegions;
     document.getElementById("analyse").closest("p").hidden = drawingRegions;
   }
@@ -126,10 +128,12 @@ function createRegionEditor(api) {
     activeRegion = id;
     activeRegions[api.size()] = id;
     syncLastRegion();
+    showTools();
     api.onPaint();
   }
 
   function confirm() {
+    if (!regionsComplete(regions, api.size())) return;
     confirmed[api.size()] = true;
     drawingRegions = false;
     showTools();
@@ -230,6 +234,7 @@ function createRegionEditor(api) {
       // would put back cells the drag has just taken out.
       if (dragging && !removed && fillEnclosed()) {
         syncLastRegion();
+        showTools();
         api.onPaint();
       }
       start = -1;
