@@ -24,6 +24,7 @@
         display: inline-block;
       }
       .constraints p { margin: 0.4em 0; }
+      .constraints label { display: block; }
       .board svg {
         display: block;
         pointer-events: none;
@@ -107,39 +108,40 @@
 
       function showRules() {
         const rulesText = document.getElementById("rules");
-        const applied = document.getElementById("applied");
-        const available = document.getElementById("available");
+        const constraints = document.getElementById("constraints");
         rulesText.replaceChildren();
-        applied.replaceChildren();
-        available.replaceChildren();
+        constraints.replaceChildren();
         for (const rule of rules) {
           const wording = document.createElement("p");
           wording.textContent = RULES_DB[rule.type].wording;
           rulesText.appendChild(wording);
-
-          const line = document.createElement("p");
-          line.textContent = rule.type;
-          if (rule.type !== "classic") {
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.textContent = "Remove";
-            remove.addEventListener("click", () => setRules(rules.filter((r) => r.type !== rule.type)));
-            line.append(" ", remove);
-          }
-          applied.appendChild(line);
         }
+
+        function addConstraint(type) {
+          const label = document.createElement("label");
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.checked = rules.some((rule) => rule.type === type);
+          if (type === "classic") {
+            box.disabled = true;
+          } else {
+            box.addEventListener("change", () => {
+              if (box.checked) setRules(rules.concat([{ type }]));
+              else setRules(rules.filter((rule) => rule.type !== type));
+            });
+          }
+          label.append(box, " " + type);
+          constraints.appendChild(label);
+        }
+
+        addConstraint("classic");
         for (const kind of ["user defined", "global"]) {
           const heading = document.createElement("p");
           heading.textContent = kind;
-          available.appendChild(heading);
+          constraints.appendChild(heading);
           for (const type of Object.keys(RULES_DB)) {
             if (RULES_DB[type].kind !== kind) continue;
-            if (rules.some((rule) => rule.type === type)) continue;
-            const add = document.createElement("button");
-            add.type = "button";
-            add.textContent = type;
-            add.addEventListener("click", () => setRules(rules.concat([{ type }])));
-            available.appendChild(add);
+            addConstraint(type);
           }
         }
       }
@@ -324,10 +326,8 @@
         <div class="cells" id="cells"></div>
       </div>
       <div class="constraints">
-        <p>Available</p>
-        <div id="available"></div>
-        <p>Applied</p>
-        <div id="applied"></div>
+        <p>Constraints</p>
+        <div id="constraints"></div>
       </div>
     </div>
     <p>
