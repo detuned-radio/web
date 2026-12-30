@@ -26,52 +26,95 @@ function markedRegionGroup() {
   });
 }
 
-// Shade and outline any set of cells. Outer edges are inset by a twelfth of a
-// cell. Shared edges stay joined, including the inner corner of a bent region.
+// Shade and outline any set of cells. The outline is inset by a twelfth of a
+// cell, including the inner corners of a cross or a bent region.
 function markedRegionShape(group, cells, size) {
   const inside = new Set(cells);
   const inset = CELL / 12;
   function has(row, col) {
     return row >= 0 && col >= 0 && row < size && col < size && inside.has(row * size + col);
   }
-  function line(x1, y1, x2, y2) {
-    group.appendChild(svgEl("line", { x1, y1, x2, y2, fill: "none" }));
+
+  // Boundary edges run clockwise, with the region on the right.
+  const outgoing = new Map();
+  function add(x1, y1, x2, y2) {
+    const key = x1 + "," + y1;
+    if (!outgoing.has(key)) outgoing.set(key, []);
+    outgoing.get(key).push({ x1, y1, x2, y2, used: false });
   }
   for (const i of cells) {
     const row = Math.floor(i / size);
     const col = i % size;
-    const left = PAD + col * CELL;
-    const top = PAD + row * CELL;
-    const right = left + CELL;
-    const bottom = top + CELL;
-    const x1 = left + (has(row, col - 1) ? 0 : inset);
-    const y1 = top + (has(row - 1, col) ? 0 : inset);
-    const x2 = right - (has(row, col + 1) ? 0 : inset);
-    const y2 = bottom - (has(row + 1, col) ? 0 : inset);
-    group.appendChild(svgEl("rect", {
-      x: x1, y: y1, width: x2 - x1, height: y2 - y1, stroke: "none",
-    }));
-    if (!has(row - 1, col)) {
-      const start = !has(row, col - 1) ? left + inset : (has(row - 1, col - 1) ? left : left - inset);
-      const end = !has(row, col + 1) ? right - inset : (has(row - 1, col + 1) ? right : right + inset);
-      line(start, top + inset, end, top + inset);
+    if (!has(row - 1, col)) add(col, row, col + 1, row);
+    if (!has(row, col + 1)) add(col + 1, row, col + 1, row + 1);
+    if (!has(row + 1, col)) add(col + 1, row + 1, col, row + 1);
+    if (!has(row, col - 1)) add(col, row + 1, col, row);
+  }
+
+  function nextEdge(x, y, dx, dy) {
+    const choices = (outgoing.get(x + "," + y) || []).filter((edge) => !edge.used);
+    if (choices.length === 1 || dx === 0 && dy === 0) return choices[0];
+    // At a corner where two edges leave, keep the region on the right.
+    let best = choices[0];
+    let bestTurn = -Infinity;
+    for (const edge of choices) {
+      const ex = Math.sign(edge.x2 - edge.x1);
+      const ey = Math.sign(edge.y2 - edge.y1);
+      const turn = dx * ey - dy * ex;
+      if (turn > bestTurn) {
+        bestTurn = turn;
+        best = edge;
+      }
     }
-    if (!has(row + 1, col)) {
-      const start = !has(row, col - 1) ? left + inset : (has(row + 1, col - 1) ? left : left - inset);
-      const end = !has(row, col + 1) ? right - inset : (has(row + 1, col + 1) ? right : right + inset);
-      line(start, bottom - inset, end, bottom - inset);
-    }
-    if (!has(row, col - 1)) {
-      const start = !has(row - 1, col) ? top + inset : (has(row - 1, col - 1) ? top : top - inset);
-      const end = !has(row + 1, col) ? bottom - inset : (has(row + 1, col - 1) ? bottom : bottom + inset);
-      line(left + inset, start, left + inset, end);
-    }
-    if (!has(row, col + 1)) {
-      const start = !has(row - 1, col) ? top + inset : (has(row - 1, col + 1) ? top : top - inset);
-      const end = !has(row + 1, col) ? bottom - inset : (has(row + 1, col + 1) ? bottom : bottom + inset);
-      line(right - inset, start, right - inset, end);
+    return best;
+  }
+
+  const loops = [];
+  for (const edges of outgoing.values()) {
+    for (const start of edges) {
+      if (start.used) continue;
+      const loop = [];
+      let edge = start;
+      let dx = 0;
+      let dy = 0;
+      while (edge && !edge.used) {
+        edge.used = true;
+        loop.push([edge.x1, edge.y1]);
+        dx = Math.sign(edge.x2 - edge.x1);
+        dy = Math.sign(edge.y2 - edge.y1);
+        edge = nextEdge(edge.x2, edge.y2, dx, dy);
+      }
+      if (loop.length) loops.push(loop);
     }
   }
+
+  function offsetLoop(loop) {
+    const points = loop.map(([col, row]) => [PAD + col * CELL, PAD + row * CELL]);
+    return points.map((curr, i) => {
+      const prev = points[(i + points.length - 1) % points.length];
+      const next = points[(i + 1) % points.length];
+      const inx = Math.sign(curr[0] - prev[0]);
+      const iny = Math.sign(curr[1] - prev[1]);
+      const outx = Math.sign(next[0] - curr[0]);
+      const outy = Math.sign(next[1] - curr[1]);
+      // Inward normal of a clockwise edge (dx, dy) is (-dy, dx).
+      // A straight run uses that normal once. A corner uses both normals.
+      if (inx === outx && iny === outy) {
+        return [curr[0] + (-iny) * inset, curr[1] + inx * inset];
+      }
+      return [
+        curr[0] + (-iny - outy) * inset,
+        curr[1] + (inx + outx) * inset,
+      ];
+    });
+  }
+
+  let d = "";
+  for (const loop of loops) {
+    const points = offsetLoop(loop);
+    d += "M" + points.map((point) => point[0] + " " + point[1]).join("L") + "Z";
+  }
+  group.appendChild(svgEl("path", { d, "fill-rule": "evenodd" }));
 }
 
 // Draw the square grid for this size. Outer lines are thick. Inner cell lines are thin.
