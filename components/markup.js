@@ -16,8 +16,8 @@ function svgEl(name, attrs) {
 }
 
 // A marked region is shaded #ccc, inset by a twelfth of a cell, and outlined
-// with a black border twice the minor grid line. Constraints that mark a
-// rectangle of cells share this group and rectangle.
+// with a black border twice the minor grid line. Constraints that mark cells
+// share this group and outline.
 function markedRegionGroup() {
   return svgEl("g", {
     fill: "#ccc",
@@ -26,14 +26,52 @@ function markedRegionGroup() {
   });
 }
 
-function markedRegionRect(col, row, cols, rows) {
+// Shade and outline any set of cells. Outer edges are inset by a twelfth of a
+// cell. Shared edges stay joined, including the inner corner of a bent region.
+function markedRegionShape(group, cells, size) {
+  const inside = new Set(cells);
   const inset = CELL / 12;
-  return svgEl("rect", {
-    x: PAD + col * CELL + inset,
-    y: PAD + row * CELL + inset,
-    width: cols * CELL - 2 * inset,
-    height: rows * CELL - 2 * inset,
-  });
+  function has(row, col) {
+    return row >= 0 && col >= 0 && row < size && col < size && inside.has(row * size + col);
+  }
+  function line(x1, y1, x2, y2) {
+    group.appendChild(svgEl("line", { x1, y1, x2, y2, fill: "none" }));
+  }
+  for (const i of cells) {
+    const row = Math.floor(i / size);
+    const col = i % size;
+    const left = PAD + col * CELL;
+    const top = PAD + row * CELL;
+    const right = left + CELL;
+    const bottom = top + CELL;
+    const x1 = left + (has(row, col - 1) ? 0 : inset);
+    const y1 = top + (has(row - 1, col) ? 0 : inset);
+    const x2 = right - (has(row, col + 1) ? 0 : inset);
+    const y2 = bottom - (has(row + 1, col) ? 0 : inset);
+    group.appendChild(svgEl("rect", {
+      x: x1, y: y1, width: x2 - x1, height: y2 - y1, stroke: "none",
+    }));
+    if (!has(row - 1, col)) {
+      const start = !has(row, col - 1) ? left + inset : (has(row - 1, col - 1) ? left : left - inset);
+      const end = !has(row, col + 1) ? right - inset : (has(row - 1, col + 1) ? right : right + inset);
+      line(start, top + inset, end, top + inset);
+    }
+    if (!has(row + 1, col)) {
+      const start = !has(row, col - 1) ? left + inset : (has(row + 1, col - 1) ? left : left - inset);
+      const end = !has(row, col + 1) ? right - inset : (has(row + 1, col + 1) ? right : right + inset);
+      line(start, bottom - inset, end, bottom - inset);
+    }
+    if (!has(row, col - 1)) {
+      const start = !has(row - 1, col) ? top + inset : (has(row - 1, col - 1) ? top : top - inset);
+      const end = !has(row + 1, col) ? bottom - inset : (has(row + 1, col - 1) ? bottom : bottom + inset);
+      line(left + inset, start, left + inset, end);
+    }
+    if (!has(row, col + 1)) {
+      const start = !has(row - 1, col) ? top + inset : (has(row - 1, col + 1) ? top : top - inset);
+      const end = !has(row + 1, col) ? bottom - inset : (has(row + 1, col + 1) ? bottom : bottom + inset);
+      line(right - inset, start, right - inset, end);
+    }
+  }
 }
 
 // Draw the square grid for this size. Outer lines are thick. Inner cell lines are thin.

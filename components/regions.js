@@ -1,62 +1,87 @@
-// Irregular region drawing. This mode owns the region map, the drag, Confirm,
-// and Edit. While it is open, the page leaves constraints and analysis alone.
-// emptyRegions comes from rules.js, so this file loads after rules.js.
+// Region drawing for Irregular and for extra regions. This mode owns the region
+// maps, the drag, Confirm, and Edit. While it is open, the page leaves other
+// constraints and analysis alone. emptyRegions comes from rules.js, so this
+// file loads after rules.js.
 
 function createRegionEditor(api) {
-  let regions = emptyRegions(9);
-  const boards = { 9: regions };
-  let activeRegion = 0;
-  const activeRegions = { 9: 0 };
-  let drawingRegions = false;
-  const confirmed = { 9: false };
-  let autoRegion = -1;
-  const autoRegions = { 9: -1 };
+  function fresh(size) {
+    return {
+      regions: emptyRegions(size),
+      active: 0,
+      confirmed: false,
+      auto: -1,
+    };
+  }
 
-  function regionCount(id) {
+  const irregular = { 9: fresh(9) };
+  const extra = { 9: fresh(9) };
+  let kind = null;
+  let drawingRegions = false;
+
+  function store(name, size) {
+    const boards = name === "extra" ? extra : irregular;
+    if (!boards[size]) boards[size] = fresh(size);
+    return boards[size];
+  }
+
+  function current() {
+    return kind ? store(kind, api.size()) : null;
+  }
+
+  function regionCount(regions, id) {
     return regions.filter((regionId) => regionId === id).length;
   }
 
   // Continue the region being drawn while it is not the right size.
   // Once it is, an empty drag starts the next unused region.
-  function openRegion() {
+  function openRegion(board) {
     const size = api.size();
-    if (regionCount(activeRegion) !== size) return activeRegion;
-    const used = new Set(regions.filter((id) => id >= 0));
+    if (regionCount(board.regions, board.active) !== size) return board.active;
+    const used = new Set(board.regions.filter((id) => id >= 0));
     let id = 0;
     while (used.has(id)) id++;
     return id;
   }
 
+  function ready(board) {
+    if (kind === "extra") return extraRegionsReady(board.regions, api.size());
+    return regionsComplete(board.regions, api.size());
+  }
+
   function showTools() {
-    const irregular = api.irregular();
-    document.getElementById("region-tools").hidden = !irregular;
+    const board = current();
+    const show = kind !== null;
+    document.getElementById("region-tools").hidden = !show;
     document.getElementById("region-hint").hidden = !drawingRegions;
     document.getElementById("region-break").hidden = !drawingRegions;
     document.getElementById("confirm-regions").hidden = !drawingRegions;
-    document.getElementById("confirm-regions").disabled = !regionsComplete(regions, api.size());
-    document.getElementById("edit-regions").hidden = drawingRegions;
+    document.getElementById("confirm-regions").disabled = !board || !ready(board);
+    document.getElementById("edit-regions").hidden = !(api.irregular() && !drawingRegions);
+    document.getElementById("edit-extra-regions").hidden = !(api.extra() && !drawingRegions);
     document.getElementById("analyse").closest("p").hidden = drawingRegions;
   }
 
-  // When every region but one is complete and exactly size cells remain,
-  // those cells become the last region. If that stops being true, the
-  // filled-in region is cleared again.
-  function syncLastRegion() {
+  // When every irregular region but one is complete and exactly size cells
+  // remain, those cells become the last region. Extra regions leave cells empty,
+  // so this fill does not run for them.
+  function syncLastRegion(board) {
+    if (kind !== "irregular") return;
     const size = api.size();
+    const regions = board.regions;
     const counts = new Map();
     for (const id of regions) {
-      if (id < 0 || id === autoRegion) continue;
+      if (id < 0 || id === board.auto) continue;
       counts.set(id, (counts.get(id) || 0) + 1);
     }
     const finished = [...counts.values()].filter((count) => count === size).length;
     const unfinished = [...counts.values()].some((count) => count !== size);
     const othersReady = !unfinished && finished === size - 1;
-    if (autoRegion >= 0) {
-      if (othersReady && regionCount(autoRegion) === size) return;
+    if (board.auto >= 0) {
+      if (othersReady && regionCount(regions, board.auto) === size) return;
       for (let i = 0; i < regions.length; i++) {
-        if (regions[i] === autoRegion) regions[i] = -1;
+        if (regions[i] === board.auto) regions[i] = -1;
       }
-      autoRegion = -1;
+      board.auto = -1;
     }
     const remaining = regions.filter((id) => id < 0).length;
     if (othersReady && remaining === size) {
@@ -66,16 +91,17 @@ function createRegionEditor(api) {
       for (let i = 0; i < regions.length; i++) {
         if (regions[i] < 0) regions[i] = id;
       }
-      autoRegion = id;
+      board.auto = id;
     }
-    autoRegions[size] = autoRegion;
   }
 
   // An unassigned group cut off by other regions, or by the edge of the grid,
   // becomes its own region when it has exactly size cells. Row 2 is filled
-  // this way when row 1 and row 3 are already regions.
-  function fillEnclosed() {
+  // this way when row 1 and row 3 are already regions. Extra regions skip this.
+  function fillEnclosed(board) {
+    if (kind !== "irregular") return false;
     const size = api.size();
+    const regions = board.regions;
     const seen = Array(regions.length).fill(false);
     let filled = false;
     for (let start = 0; start < regions.length; start++) {
@@ -104,18 +130,16 @@ function createRegionEditor(api) {
       let id = 0;
       while (used.has(id)) id++;
       for (const i of group) regions[i] = id;
-      activeRegion = id;
-      activeRegions[size] = id;
+      board.active = id;
       filled = true;
     }
     return filled;
   }
 
   function paint(index, erase, id) {
-    if (id === autoRegion) {
-      autoRegion = -1;
-      autoRegions[api.size()] = -1;
-    }
+    const board = current();
+    const regions = board.regions;
+    if (id === board.auto) board.auto = -1;
     if (erase) {
       if (regions[index] < 0) return;
       if (id >= 0 && regions[index] !== id) return;
@@ -125,40 +149,39 @@ function createRegionEditor(api) {
       if (regions[index] === id) return;
       regions[index] = id;
     }
-    activeRegion = id;
-    activeRegions[api.size()] = id;
-    syncLastRegion();
+    board.active = id;
+    syncLastRegion(board);
     showTools();
     api.onPaint();
   }
 
   function confirm() {
-    if (!regionsComplete(regions, api.size())) return;
-    confirmed[api.size()] = true;
+    const board = current();
+    if (!board || !ready(board)) return;
+    board.confirmed = true;
     drawingRegions = false;
-    showTools();
+    show();
     api.onConfirm();
   }
 
-  function edit() {
-    confirmed[api.size()] = false;
-    drawingRegions = true;
-    showTools();
+  function edit(name) {
+    store(name, api.size()).confirmed = false;
+    show();
     api.onEdit();
   }
 
-  // Switch to this grid size and enter drawing mode unless those regions
-  // have already been confirmed.
+  // Choose the map being drawn. Unconfirmed irregular regions come first, then
+  // unconfirmed extra regions. A confirmed map stays available to edit.
   function show() {
     const size = api.size();
-    if (!boards[size]) boards[size] = emptyRegions(size);
-    regions = boards[size];
-    if (activeRegions[size] == null) activeRegions[size] = 0;
-    activeRegion = activeRegions[size];
-    if (confirmed[size] == null) confirmed[size] = false;
-    if (autoRegions[size] == null) autoRegions[size] = -1;
-    autoRegion = autoRegions[size];
-    drawingRegions = api.irregular() && !confirmed[size];
+    store("irregular", size);
+    store("extra", size);
+    if (api.irregular() && !store("irregular", size).confirmed) kind = "irregular";
+    else if (api.extra() && !store("extra", size).confirmed) kind = "extra";
+    else if (api.irregular()) kind = "irregular";
+    else if (api.extra()) kind = "extra";
+    else kind = null;
+    drawingRegions = kind !== null && !store(kind, size).confirmed;
     showTools();
   }
 
@@ -187,6 +210,7 @@ function createRegionEditor(api) {
     function apply(index) {
       if (index < 0 || seen.has(index)) return;
       seen.add(index);
+      const regions = current().regions;
       // A drag that began on an empty cell takes a region cell away.
       if (fromEmpty && regions[index] >= 0) {
         removed = true;
@@ -215,25 +239,27 @@ function createRegionEditor(api) {
       if (!dragging) {
         if (index < 0 || index === start) return;
         dragging = true;
-        const startRegion = regions[start];
+        const board = current();
+        const startRegion = board.regions[start];
         fromEmpty = startRegion < 0;
-        regionId = startRegion >= 0 ? startRegion : openRegion();
-        erase = startRegion === regionId && regions[index] === regionId;
+        regionId = startRegion >= 0 ? startRegion : openRegion(board);
+        erase = startRegion === regionId && board.regions[index] === regionId;
         try { overlay.setPointerCapture(event.pointerId); } catch (error) {}
         // Clearing leaves the first cell, so a drag onto one neighbour removes
         // that one cell and the region can be tweaked after it is complete.
         // A drag from an empty cell onto a region takes cells out, so the
         // empty start cell is left empty.
-        if (!erase && !(fromEmpty && regions[index] >= 0)) apply(start);
+        if (!erase && !(fromEmpty && board.regions[index] >= 0)) apply(start);
       }
       apply(index);
     });
 
     function stop() {
+      const board = current();
       // Fill a cut-off group when the drag ends. Doing this during an erase
       // would put back cells the drag has just taken out.
-      if (dragging && !removed && fillEnclosed()) {
-        syncLastRegion();
+      if (board && dragging && !removed && fillEnclosed(board)) {
+        syncLastRegion(board);
         showTools();
         api.onPaint();
       }
@@ -246,12 +272,15 @@ function createRegionEditor(api) {
     overlay.addEventListener("pointercancel", stop);
 
     document.getElementById("confirm-regions").addEventListener("click", confirm);
-    document.getElementById("edit-regions").addEventListener("click", edit);
+    document.getElementById("edit-regions").addEventListener("click", () => edit("irregular"));
+    document.getElementById("edit-extra-regions").addEventListener("click", () => edit("extra"));
   }
 
   return {
-    regions: () => regions.slice(),
+    regions: () => store("irregular", api.size()).regions.slice(),
+    extraRegions: () => store("extra", api.size()).regions.slice(),
     drawing: () => drawingRegions,
+    drawingExtra: () => drawingRegions && kind === "extra",
     show: show,
     bind: bind,
   };

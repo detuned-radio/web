@@ -189,6 +189,14 @@ function regionsComplete(regions, size) {
   return regionHouses(regions).every((house) => house.length === size);
 }
 
+// Extra regions do not cover the grid. Each drawn region still needs exactly
+// size cells, and at least one region must be drawn.
+function extraRegionsReady(regions, size) {
+  if (!regions || regions.length !== size * size) return false;
+  const houses = regionHouses(regions);
+  return houses.length > 0 && houses.every((house) => house.length === size);
+}
+
 // The four Windoku windows on a 9×9 grid: rows and columns 2-4 and 6-8.
 function windokuWindows() {
   const windows = [];
@@ -545,10 +553,62 @@ const RULES_DB = {
     draw(svg, puzzle) {
       if (puzzle.size !== 9) return;
       const g = markedRegionGroup();
-      for (const r0 of [1, 5]) {
-        for (const c0 of [1, 5]) {
-          g.appendChild(markedRegionRect(c0, r0, 3, 3));
+      for (const window of windokuWindows()) markedRegionShape(g, window, 9);
+      svg.getElementById("cells").after(g);
+    },
+  },
+  "extra region": {
+    kind: "user defined",
+    wording(size) {
+      return "each of the shaded regions must also contain each number from 1-" +
+        size + " exactly once.";
+    },
+    solve(board, rule) {
+      const size = Math.sqrt(board.length);
+      const regions = rule && rule.regions ? rule.regions : [];
+      const houses = regionHouses(regions).filter((house) => house.length === size);
+      return propagateHouses(board, houses, size);
+    },
+    // While drawing, show region numbers and shade a region that is not the
+    // right size. After confirm, draw each region with the shared inset border.
+    draw(svg, puzzle, rule) {
+      const regions = rule && rule.regions ? rule.regions : [];
+      const size = puzzle.size;
+      if (puzzle.extraNumbers) {
+        const counts = new Map();
+        for (const id of regions) {
+          if (id < 0) continue;
+          counts.set(id, (counts.get(id) || 0) + 1);
         }
+        const shade = svgEl("g", { fill: "#f4d6d6", stroke: "none" });
+        const marks = svgEl("g", {
+          fill: "#888",
+          stroke: "none",
+          "font-size": 12,
+          "font-family": "Helvetica, Arial, sans-serif",
+        });
+        for (let i = 0; i < regions.length; i++) {
+          if (regions[i] < 0) continue;
+          const row = Math.floor(i / size);
+          const col = i % size;
+          if (counts.get(regions[i]) !== size) {
+            shade.appendChild(svgEl("rect", {
+              x: PAD + col * CELL,
+              y: PAD + row * CELL,
+              width: CELL,
+              height: CELL,
+            }));
+          }
+          const label = svgEl("text", { x: PAD + col * CELL + 3, y: PAD + row * CELL + 13 });
+          label.textContent = String(regions[i] + 1);
+          marks.appendChild(label);
+        }
+        svg.getElementById("cells").after(shade, marks);
+        return;
+      }
+      const g = markedRegionGroup();
+      for (const house of regionHouses(regions)) {
+        if (house.length === size) markedRegionShape(g, house, size);
       }
       svg.getElementById("cells").after(g);
     },
@@ -573,5 +633,6 @@ if (typeof module !== "undefined") {
     emptyRegions,
     regionHouses,
     regionsComplete,
+    extraRegionsReady,
   };
 }
