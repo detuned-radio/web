@@ -76,8 +76,6 @@
       .cell.determined { color: var(--determined-color); }
       .marks {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        grid-template-rows: repeat(3, 1fr);
         width: 100%;
         height: 100%;
         color: var(--candidate-color);
@@ -123,7 +121,7 @@
     <script src="solver.js"></script>
     <script src="markup.js"></script>
     <script>
-      // Placeholder givens: CELLS digits, 0 meaning empty. These are the saved
+      // Placeholder 9×9 givens: 81 digits, 0 meaning empty. These are the saved
       // givens until Save current givens overwrites them.
       const SAMPLE = [
         0, 0, 0, 6, 0, 0, 5, 0, 0,
@@ -140,10 +138,10 @@
       // Page state. givens are the digits on the grid. savedGivens are the
       // digits Reset to saved restores; they start as the placeholder and live
       // only for this page session. gridSize and region are the Grid Set-up
-      // choices. rules are the applied constraints: classic when the setup is
-      // 9×9 Classic, plus any extra constraints that are checked. analysis is
-      // the last analyse() result, or null when the Turn on solution analysis
-      // checkbox is off or the setup is not supported.
+      // choices. rules are the applied constraints: the current region when
+      // analysis is supported, plus any extra constraints that are checked.
+      // analysis is the last analyse() result, or null when the Turn on
+      // solution analysis checkbox is off or the setup is not supported.
       let givens = SAMPLE.slice();
       let savedGivens = SAMPLE.slice();
       // Digits for each grid size, kept for this page session. 9×9 starts as the sample.
@@ -160,9 +158,7 @@
       let region = "classic";
       let rules = [{ type: "classic" }];
 
-      // The current puzzle: { size, givens, rules, region }. The solver still
-      // runs only for 9×9 Classic. Other sizes and Irregular are drawn, and
-      // their digits stay on the page.
+      // The current puzzle: { size, givens, rules, region }.
       function puzzle() {
         return { size: gridSize, givens: givens.slice(), rules: rules.slice(), region: region };
       }
@@ -178,16 +174,25 @@
         savedGivens = savedBoards[size];
       }
 
-      // Analyse can run only for the current 9×9 Classic sample.
+      // Analysis runs for sizes 6-9, Classic or Irregular. Classic uses boxes
+      // when classicBoxes(size) is defined. 7×7 Classic and Irregular use rows
+      // and columns only.
       function analysisSupported() {
-        return gridSize === 9 && region === "classic";
+        return gridSize >= 6 && gridSize <= 9 &&
+          (region === "classic" || region === "irregular");
       }
 
-      // Keep classic applied on the default setup. Other setups leave classic off
-      // so Analyse is not asked to treat them as the 9×9 classic puzzle.
-      function syncClassicRule() {
-        const extras = rules.filter((rule) => rule.type !== "classic");
-        rules = analysisSupported() ? [{ type: "classic" }].concat(extras) : extras;
+      // Keep the current region applied while analysis is supported. Extra
+      // constraints stay checked across size and region changes.
+      function syncRegionRule() {
+        const extras = rules.filter((rule) => rule.type !== "classic" && rule.type !== "irregular");
+        rules = analysisSupported() ? [{ type: region }].concat(extras) : extras;
+      }
+
+      // Candidate marks use 3 columns so 6-9 digits fit the cell. 9×9 is 3×3.
+      function markLayout(size) {
+        const cols = 3;
+        return { cols: cols, rows: Math.ceil(size / cols) };
       }
 
       function ruleText(entry, size) {
@@ -291,7 +296,7 @@
       //   Candidates for RxCy are:
       //   [bulleted candidate lines]
       // When analysis is off, there is no Results line. When the setup is not
-      // 9×9 Classic, the top line is the unsupported-setup sentence and no
+      // supported, the top line is the unsupported-setup sentence and no
       // cost is invented. A timeout, the 10000-solution cap, or both name
       // that stop once as the error message, and Solution Count is n/a.
       // A finished count of 0 is a solution count. Candidate
@@ -396,6 +401,9 @@
           } else if (analysis) {
             const marks = document.createElement("div");
             marks.className = "marks";
+            const layout = markLayout(gridSize);
+            marks.style.gridTemplateColumns = "repeat(" + layout.cols + ", 1fr)";
+            marks.style.gridTemplateRows = "repeat(" + layout.rows + ", 1fr)";
             for (let d = 1; d <= gridSize; d++) {
               const mark = document.createElement("span");
               if (analysis.candidates[i].includes(d)) {
@@ -432,8 +440,7 @@
       }
 
       // Re-run analysis only while the Turn on solution analysis checkbox is
-      // on, and only for 9×9 Classic. Other sizes and Irregular must not use
-      // the 9×9 solver.
+      // on, and only for a supported size and region.
       function maybeAnalyse() {
         if (!analysing) return;
         if (!analysisSupported()) {
@@ -475,7 +482,7 @@
           selected = 0;
           buildCells();
         }
-        syncClassicRule();
+        syncRegionRule();
         alignOverlay();
         showRules();
         maybeAnalyse();

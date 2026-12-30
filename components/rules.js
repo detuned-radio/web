@@ -3,69 +3,84 @@
 // digit per cell with 0 for empty, and rules is a list of { type } objects.
 // The solver keeps one bitmask per cell. Bit d is set when digit d is still possible.
 
-const SIZE = 9;
-const CELLS = SIZE * SIZE;
-// Digits 1-9 as bits 1-9. Bit 0 is unused so bit d is digit d.
-const ALL = 0b1111111110;
-
-// Each house is a list of cell indexes that must hold 1-9 exactly once:
-// 9 rows, then 9 columns, then 9 boxes.
-const HOUSES = [];
-for (let i = 0; i < SIZE; i++) {
-  HOUSES.push([...Array(SIZE)].map((_, j) => i * SIZE + j));
-  HOUSES.push([...Array(SIZE)].map((_, j) => j * SIZE + i));
-}
-for (let br = 0; br < SIZE; br += 3) {
-  for (let bc = 0; bc < SIZE; bc += 3) {
-    const house = [];
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) house.push((br + r) * SIZE + bc + c);
-    }
-    HOUSES.push(house);
-  }
-}
-
 // Mask with only digit d still possible.
 function bit(digit) {
   return 1 << digit;
 }
 
-// Digits still possible in a cell, from 1 to 9.
-function digits(mask) {
+// Digits 1-size as bits 1-size. Bit 0 is unused so bit d is digit d.
+function allDigits(size) {
+  return (1 << (size + 1)) - 2;
+}
+
+// Digits still possible in a cell, from 1 to size.
+function digits(mask, size) {
   const list = [];
-  for (let d = 1; d <= SIZE; d++) if (mask & bit(d)) list.push(d);
+  for (let d = 1; d <= size; d++) if (mask & bit(d)) list.push(d);
   return list;
 }
 
 // The digit when exactly one remains, otherwise 0.
-function onlyDigit(mask) {
-  const list = digits(mask);
+function onlyDigit(mask, size) {
+  const list = digits(mask, size);
   return list.length === 1 ? list[0] : 0;
+}
+
+// Classic box shape for a square grid. 7×7 has no standard classic boxes.
+function classicBoxes(size) {
+  if (size === 6) return { rows: 2, cols: 3 };
+  if (size === 8) return { rows: 2, cols: 4 };
+  if (size === 9) return { rows: 3, cols: 3 };
+  return null;
+}
+
+// Houses for this size: every row, then every column, then classic boxes when
+// withBoxes is true and classicBoxes(size) is defined. Irregular and 7×7 classic
+// use rows and columns only. Irregular region shapes are not defined yet.
+function houses(size, withBoxes) {
+  const list = [];
+  for (let i = 0; i < size; i++) {
+    list.push([...Array(size)].map((_, j) => i * size + j));
+    list.push([...Array(size)].map((_, j) => j * size + i));
+  }
+  if (!withBoxes) return list;
+  const box = classicBoxes(size);
+  if (!box) return list;
+  for (let br = 0; br < size; br += box.rows) {
+    for (let bc = 0; bc < size; bc += box.cols) {
+      const house = [];
+      for (let r = 0; r < box.rows; r++) {
+        for (let c = 0; c < box.cols; c++) house.push((br + r) * size + bc + c);
+      }
+      list.push(house);
+    }
+  }
+  return list;
 }
 
 // Narrow candidates in the given houses: remove a placed digit from the rest
 // of its house, and place a digit that has only one cell left.
 // Mutates board. Returns false if a cell has no candidates or a house cannot
 // place a digit.
-function propagateHouses(board, houses) {
+function propagateHouses(board, houseList, size) {
   let changed = true;
   while (changed) {
     changed = false;
-    for (const house of houses) {
+    for (const house of houseList) {
       for (const i of house) {
         if (board[i] === 0) return false;
-        const digit = onlyDigit(board[i]);
+        const digit = onlyDigit(board[i], size);
         if (!digit) continue;
         for (const j of house) {
           if (j === i) continue;
           if (board[j] & bit(digit)) {
-            if (onlyDigit(board[j])) return false;
+            if (onlyDigit(board[j], size)) return false;
             board[j] &= ~bit(digit);
             changed = true;
           }
         }
       }
-      for (let d = 1; d <= SIZE; d++) {
+      for (let d = 1; d <= size; d++) {
         let place = -1;
         let seen = 0;
         for (const i of house) {
@@ -83,14 +98,6 @@ function propagateHouses(board, houses) {
     }
   }
   return true;
-}
-
-// Classic box shape for a square grid. 7×7 has no standard classic boxes.
-function classicBoxes(size) {
-  if (size === 6) return { rows: 2, cols: 3 };
-  if (size === 8) return { rows: 2, cols: 4 };
-  if (size === 9) return { rows: 3, cols: 3 };
-  return null;
 }
 
 // The first rules bullet, from the Grid Set-up size and region.
@@ -115,7 +122,8 @@ const RULES_DB = {
   classic: {
     wording: regionBullet,
     solve(board) {
-      return propagateHouses(board, HOUSES);
+      const size = Math.sqrt(board.length);
+      return propagateHouses(board, houses(size, true), size);
     },
     // Promote the square grid's thin lines at the box boundaries into the thick
     // group. Each edge is one line, so a box border is not drawn over a cell line.
@@ -139,6 +147,11 @@ const RULES_DB = {
   },
   irregular: {
     wording: regionBullet,
+    // Rows and columns only until irregular region shapes are defined.
+    solve(board) {
+      const size = Math.sqrt(board.length);
+      return propagateHouses(board, houses(size, false), size);
+    },
   },
   diagonal: {
     kind: "user defined",
@@ -147,11 +160,12 @@ const RULES_DB = {
       return "each marked diagonal contains each number from 1-" + size + " exactly once.";
     },
     solve(board) {
+      const size = Math.sqrt(board.length);
       const diagonals = [
-        [...Array(SIZE)].map((_, i) => i * SIZE + i),
-        [...Array(SIZE)].map((_, i) => i * SIZE + (SIZE - 1 - i)),
+        [...Array(size)].map((_, i) => i * size + i),
+        [...Array(size)].map((_, i) => i * size + (size - 1 - i)),
       ];
-      return propagateHouses(board, diagonals);
+      return propagateHouses(board, diagonals, size);
     },
     draw(svg, puzzle) {
       const n = puzzle.size;
@@ -172,25 +186,27 @@ const RULES_DB = {
     kind: "global",
     wording: "numbers placed in adjacent cells must not be consecutive.",
     solve(board) {
+      const size = Math.sqrt(board.length);
+      const cells = size * size;
       let changed = true;
       while (changed) {
         changed = false;
-        for (let i = 0; i < CELLS; i++) {
+        for (let i = 0; i < cells; i++) {
           if (board[i] === 0) return false;
-          const digit = onlyDigit(board[i]);
+          const digit = onlyDigit(board[i], size);
           if (!digit) continue;
-          const row = Math.floor(i / SIZE);
-          const col = i % SIZE;
+          const row = Math.floor(i / size);
+          const col = i % size;
           const neighbors = [];
-          if (row > 0) neighbors.push(i - SIZE);
-          if (row < SIZE - 1) neighbors.push(i + SIZE);
+          if (row > 0) neighbors.push(i - size);
+          if (row < size - 1) neighbors.push(i + size);
           if (col > 0) neighbors.push(i - 1);
-          if (col < SIZE - 1) neighbors.push(i + 1);
+          if (col < size - 1) neighbors.push(i + 1);
           for (const j of neighbors) {
             for (const adj of [digit - 1, digit + 1]) {
-              if (adj < 1 || adj > SIZE) continue;
+              if (adj < 1 || adj > size) continue;
               if (board[j] & bit(adj)) {
-                if (onlyDigit(board[j])) return false;
+                if (onlyDigit(board[j], size)) return false;
                 board[j] &= ~bit(adj);
                 changed = true;
               }
@@ -205,6 +221,8 @@ const RULES_DB = {
     kind: "global",
     wording: "numbers placed in cells related by a chess Knight's move must be different.",
     solve(board) {
+      const size = Math.sqrt(board.length);
+      const cells = size * size;
       // A knight's move is 2 cells in one direction and 1 cell perpendicular.
       const knight = [
         [1, 2], [1, -2], [-1, 2], [-1, -2],
@@ -213,19 +231,19 @@ const RULES_DB = {
       let changed = true;
       while (changed) {
         changed = false;
-        for (let i = 0; i < CELLS; i++) {
+        for (let i = 0; i < cells; i++) {
           if (board[i] === 0) return false;
-          const digit = onlyDigit(board[i]);
+          const digit = onlyDigit(board[i], size);
           if (!digit) continue;
-          const row = Math.floor(i / SIZE);
-          const col = i % SIZE;
+          const row = Math.floor(i / size);
+          const col = i % size;
           for (const [dr, dc] of knight) {
             const r = row + dr;
             const c = col + dc;
-            if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) continue;
-            const j = r * SIZE + c;
+            if (r < 0 || r >= size || c < 0 || c >= size) continue;
+            const j = r * size + c;
             if (board[j] & bit(digit)) {
-              if (onlyDigit(board[j])) return false;
+              if (onlyDigit(board[j], size)) return false;
               board[j] &= ~bit(digit);
               changed = true;
             }
@@ -239,6 +257,8 @@ const RULES_DB = {
     kind: "global",
     wording: "numbers placed in cells that meet diagonally at a point must be different.",
     solve(board) {
+      const size = Math.sqrt(board.length);
+      const cells = size * size;
       // Cells that meet diagonally share a corner, one step in each direction.
       const touch = [
         [1, 1], [1, -1], [-1, 1], [-1, -1],
@@ -246,19 +266,19 @@ const RULES_DB = {
       let changed = true;
       while (changed) {
         changed = false;
-        for (let i = 0; i < CELLS; i++) {
+        for (let i = 0; i < cells; i++) {
           if (board[i] === 0) return false;
-          const digit = onlyDigit(board[i]);
+          const digit = onlyDigit(board[i], size);
           if (!digit) continue;
-          const row = Math.floor(i / SIZE);
-          const col = i % SIZE;
+          const row = Math.floor(i / size);
+          const col = i % size;
           for (const [dr, dc] of touch) {
             const r = row + dr;
             const c = col + dc;
-            if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) continue;
-            const j = r * SIZE + c;
+            if (r < 0 || r >= size || c < 0 || c >= size) continue;
+            const j = r * size + c;
             if (board[j] & bit(digit)) {
-              if (onlyDigit(board[j])) return false;
+              if (onlyDigit(board[j], size)) return false;
               board[j] &= ~bit(digit);
               changed = true;
             }
@@ -279,10 +299,8 @@ if (typeof module !== "undefined") {
     RULES_DB,
     classicBoxes,
     regionBullet,
-    SIZE,
-    CELLS,
-    ALL,
-    HOUSES,
+    allDigits,
+    houses,
     bit,
     digits,
     onlyDigit,
