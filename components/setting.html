@@ -54,6 +54,7 @@
         display: block;
         pointer-events: none;
       }
+      .heading { font-weight: bold; }
       .constraints label { display: block; }
       .constraints .sizes label,
       .constraints .regions label {
@@ -297,7 +298,10 @@
 
         for (const kind of ["global", "fixed", "user defined"]) {
           const heading = document.createElement("p");
-          heading.textContent = kind;
+          heading.className = "heading";
+          heading.textContent = kind === "user defined"
+            ? "User defined"
+            : kind[0].toUpperCase() + kind.slice(1);
           constraints.appendChild(heading);
           for (const type of Object.keys(RULES_DB)) {
             const entry = RULES_DB[type];
@@ -307,6 +311,7 @@
           // Argyle and Windoku apply only on 9×9, so they sit in their own group.
           if (kind !== "fixed" || gridSize !== 9) continue;
           const sized = document.createElement("p");
+          sized.className = "heading";
           sized.textContent = "9×9";
           constraints.appendChild(sized);
           for (const type of Object.keys(RULES_DB)) {
@@ -668,7 +673,7 @@
   <body>
     <div class="workspace">
       <div class="rules-column">
-        <p>Rules:</p>
+        <p class="heading">Rules:</p>
         <div id="rules"></div>
       </div>
       <div class="play">
@@ -690,16 +695,16 @@
           <div id="status"></div>
         </div>
         <div class="constraints">
-          <p>Grid Set-up</p>
+          <p class="heading">Grid Set-up</p>
           <div id="setup">
-            <p>Size</p>
+            <p class="heading">Size</p>
             <p class="sizes">
               <label><input type="radio" name="size" value="6"> 6×6</label>
               <label><input type="radio" name="size" value="7"> 7×7</label>
               <label><input type="radio" name="size" value="8"> 8×8</label>
               <label><input type="radio" name="size" value="9" checked> 9×9</label>
             </p>
-            <p>Regions</p>
+            <p class="heading">Regions</p>
             <p class="regions">
               <label><input type="radio" name="region" value="classic" checked> Classic</label>
               <label><input type="radio" name="region" value="irregular"> Irregular</label>
