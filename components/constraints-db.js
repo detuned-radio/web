@@ -217,9 +217,7 @@ const RULES_DB = {
   "extra region": {
     kind: "user defined",
     lead: "For each shaded region:",
-    wording(size) {
-      return "Each number from 1-" + size + " must also appear exactly once.";
-    },
+    wording: "Each number must also appear exactly once.",
     solve(board, rule) {
       const size = Math.sqrt(board.length);
       const regions = rule && rule.regions ? rule.regions : [];
@@ -246,8 +244,8 @@ const RULES_DB = {
     kind: "user defined",
     lead: "For each marked cage:",
     wording: [
-      "Numbers must sum to the total in its top-left.",
-      "Numbers must not repeat.",
+      "Numbers placed must sum to the total in its top-left.",
+      "Numbers placed must not repeat.",
     ],
     solve(board, rule) {
       const size = Math.sqrt(board.length);
